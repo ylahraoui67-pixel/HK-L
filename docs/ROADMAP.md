@@ -2,8 +2,9 @@
 
 ## v0.1 — Foundation
 
-- [x] CMake project, tested sorting implementation, first lesson/challenge
-- [x] GitHub Actions build and test
+- [x] CMake project, sorting implementation, first lesson/challenge and local C++17 test run
+- [x] GitHub Actions workflow configured
+- [ ] Confirm passing hosted CI (previous runs failed during checkout)
 - [ ] Code review and merge of foundation PR
 
 ## v0.2 — Algorithms

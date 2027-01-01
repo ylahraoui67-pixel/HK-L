@@ -18,11 +18,11 @@ Our computing core will be written in **C and C++**. The visual interface can us
 The first working lesson is a C++ implementation of **Bubble Sort**.
 
 - Run the algorithm on a sample array.
-- Print each swap and show the final sorted output.
+- Print the final sorted output and total number of adjacent swaps.
 - Solve a challenge by completing the sorting function.
 - Run the starter tests via CMake/CTest.
 
-This small, tested foundation will grow into ML and neural-network modules. CUDA, user accounts, in-browser code evaluation, and cloud compilation are **future milestones**, not current features.
+This small foundation (locally verified with a C++17 compiler; hosted CI still needs confirmation) will grow into ML and neural-network modules. CUDA, user accounts, in-browser code evaluation, and cloud compilation are **future milestones**, not current features.
 
 ## Build and test
 
@@ -31,9 +31,11 @@ Requires a C++17-compatible compiler and CMake 3.16 or newer.
 ```bash
 cmake -S . -B build
 cmake --build build
-ctest --test-dir build --output-on-failure
+(cd build && ctest --output-on-failure)
 ./build/hkl_bubble_sort
 ```
+
+The example prints `Sorted: 1 2 4 5 8` and `Swaps: 4`. Individual swap events and the interactive visualizer are planned, not yet implemented.
 
 ## Learning path
 

@@ -18,4 +18,12 @@ Implement `bubble_sort(std::vector<int>& values, unsigned long* swaps)` so that:
 
 **Hint:** Use nested loops and an early-exit flag.
 
-For now, exercises are solved locally, then checked with `ctest --test-dir build --output-on-failure`. Automatic untrusted code execution on a web server is **not implemented**.
+For now, exercises are solved locally. Edit `core/algorithms/bubble_sort.cpp`, then from the repository root run:
+
+```bash
+cmake -S . -B build
+cmake --build build
+(cd build && ctest --output-on-failure)
+```
+
+Rebuild after every edit. The reference implementation is already included; try writing your own before comparing. Automatic untrusted code execution on a web server is **not implemented**.
