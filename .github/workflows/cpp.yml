@@ -1,0 +1,48 @@
+name: C++ build and tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact event revision
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+          EVENT_REF: ${{ github.ref }}
+          REMOTE_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        run: |
+          case "${#EXPECTED_SHA}" in
+            40) object_format=sha1 ;;
+            64) object_format=sha256 ;;
+            *) echo "::error::Unsupported commit identifier"; exit 1 ;;
+          esac
+          git init --object-format="$object_format" .
+          git remote add origin "$REMOTE_URL"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$EVENT_REF"
+          git checkout --detach FETCH_HEAD
+          actual_sha="$(git rev-parse HEAD)"
+          if [ "$actual_sha" != "$EXPECTED_SHA" ]; then
+            echo "::error::Checked out $actual_sha, expected $EXPECTED_SHA"
+            exit 1
+          fi
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --parallel 2
+      - name: Test
+        working-directory: build
+        run: ctest --output-on-failure
+      - name: Run example
+        run: ./build/hkl_bubble_sort
