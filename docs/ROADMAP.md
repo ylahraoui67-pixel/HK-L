@@ -4,7 +4,7 @@
 
 - [x] CMake project, sorting implementation, first lesson/challenge and local C++17 test run
 - [x] GitHub Actions workflow configured
-- [ ] Confirm passing hosted CI (previous runs failed during checkout)
+- [x] Confirm passing hosted CI for the SHA-format checkout fix (PR #6)
 - [ ] Code review and merge of foundation PR
 
 ## v0.2 — Algorithms
