@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-mkdir -p build
+mkdir -p build web
 ${CXX_WASM:-clang++} --target=wasm32 -std=c++17 -O3 -nostdlib -ffreestanding \
     -fno-exceptions -fno-rtti -Wl,--no-entry -Wl,--strip-all \
     core/lab.cpp -o build/lab.wasm
