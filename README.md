@@ -22,7 +22,7 @@ The first working lesson is a C++ implementation of **Bubble Sort**.
 - Solve a challenge by completing the sorting function.
 - Run the starter tests via CMake/CTest.
 
-This small foundation (locally verified with a C++17 compiler; hosted CI still needs confirmation) will grow into ML and neural-network modules. CUDA, user accounts, in-browser code evaluation, and cloud compilation are **future milestones**, not current features.
+This small foundation, verified with a C++17 compiler and GitHub Actions CMake/CTest checks on PR #6, will grow into ML and neural-network modules. CUDA, user accounts, in-browser code evaluation, and cloud compilation are **future milestones**, not current features.
 
 ## Build and test
 
