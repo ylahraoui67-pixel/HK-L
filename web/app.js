@@ -51,7 +51,7 @@ function resumeIndex(){
 const nav={academy:'Academy',challenges:'Challenges',visualizer:'Visualizer',playground:'AI Playground',benchmarks:'Benchmarks'};
 const models=['Neural network','Logistic regression','K-nearest neighbors','Linear regression'];
 const algorithms=['Bubble sort','Selection sort','Insertion sort','Linear search','Binary search'];
-const defaultLesson={playground:m=>[12,8,9,7][m],visualizer:m=>m>=3?3:2,benchmarks:()=>13};
+const defaultLesson={playground:m=>[12,8,9,7][m],visualizer:m=>m>=3?3:2,benchmarks:()=>14};
 function labTarget(i){const [page,mode]=course[i].lab.split('/');return {page,mode:+(mode||0)}}
 function labHref(i){const t=labTarget(i);return '#'+t.page+'/'+t.mode+'/lesson-'+i}
 function labName(i){
@@ -349,7 +349,7 @@ function playground(mode,lesson) {
     lab.predict(x,y);
     const widths=[2,h1,...(h2?[h2]:[]),1],last=widths.length-1;
     const name=(l,j)=>l===0?['x₁','x₂'][j]:l===last?'output':(l===1?'h':'g')+(j+1);
-    let html='<h3>Forward pass at ('+num(x,2)+', '+num(y,2)+')</h3>';
+    let mismatch=false,html='<h3>Forward pass at ('+num(x,2)+', '+num(y,2)+')</h3>';
     for(let l=1;l<=last;l++){
       const rows=[];
       for(let j=0;j<widths[l];j++){
@@ -363,9 +363,9 @@ function playground(mode,lesson) {
       html+='<p class="work" dir="ltr"><b>'+name(l,0)+'</b> = '+(l===last?'sigmoid':actName())+'('+terms.join(' + ')+' + ('+num(lab.weight(l,0,widths[l-1]),2)+')) = '+(l===last?'sigmoid':actName())+'('+num(z0,3)+') = '+num(a0,3)+'</p>';
       if(widths[l]>1)html+='<table class="layer"><caption>'+(l===last?'Output':'Hidden layer '+l)+': every unit</caption><thead><tr><th scope="col">Unit</th><th scope="col" class="n">z</th><th scope="col" class="n">activation</th></tr></thead><tbody>'+
         rows.map(([j,z,a])=>'<tr><td>'+name(l,j)+'</td><td class="n">'+num(z,3)+'</td><td class="n">'+num(a,3)+'</td></tr>').join('')+'</tbody></table>';
-      if(Math.max(...rows.map(r=>Math.abs(r[2]-r[3])))>1e-9)html+='<p class="note bad">This hand calculation disagrees with the engine.</p>';
+      if(Math.max(...rows.map(r=>Math.abs(r[2]-r[3])))>1e-9)mismatch=true;
     }
-    html+='<p class="note">P(class 1) = '+(100*lab.value(last,0)).toFixed(1)+'%. The engine’s value matches this calculation.</p>';
+    html+='<p class="note'+(mismatch?' bad':'')+'">P(class 1) = '+(100*lab.value(last,0)).toFixed(1)+'%. '+(mismatch?'This hand calculation disagrees with the engine.':'Every value above matches the C++ engine to 10⁻⁹.')+'</p>';
     $('forward').innerHTML=html;
     // Weight choices that exist in the current architecture.
     const choices=[[last,0,0,'Output ← '+name(last-1,0)],[last,0,widths[last-1],'Output bias'],[1,0,0,name(1,0)+' ← x₁'],[1,0,2,name(1,0)+' bias']];
@@ -408,11 +408,14 @@ function learn(page,index){
     '<p class="note" id="rules">'+(isInt?'Integer':'Decimal')+' arithmetic. Use the parameters, numbers, + − * /, parentheses, comparisons and ?: only.</p>'+
     '<div class="row"><button class="primary" type="submit">'+icon('play',15)+'Run tests</button>'+button('hint','Show hint','help','','aria-expanded="false" aria-controls="hinttext"')+'</div><p id="hinttext" class="hint" hidden>'+c.hint+'</p></form>'+
     '<div id="feedback" role="status"></div><div id="results"></div>':
-    '<p class="lead">'+c.intro+'</p><div class="darija" dir="rtl" lang="ar"><p class="tag">بالدارجة</p><p>'+darija(c.ar)+'</p></div><pre class="code" dir="ltr">'+esc(c.example)+'</pre>'+
+    '<p class="lead">'+c.intro+'</p><div class="darija" dir="rtl" lang="ar"><p class="tag">بالدارجة</p><p>'+darija(c.ar)+'</p></div>'+
+    (c.worked?'<h2>Worked example</h2>':'')+'<pre class="code" dir="ltr">'+esc(c.example)+'</pre>'+(c.worked?'<p class="worked">'+c.worked+'</p>':'')+
+    (c.predict?'<h2>Predict, then measure</h2>'+predictionWidget(index)+'<div class="row wrap"><a class="button primary" href="'+labHref(index)+'">Run the measurements</a></div><p class="note">The measurement page then asks you to explain the differences you see.</p>':'')+
     (index===5?'<h2>Transform a vector</h2><div class="matrix">'+[1,2,3,4,2,3].map((v,i)=>'<label>'+['a','b','c','d','x','y'][i]+'<input aria-label="'+['Matrix row 1 column 1','Matrix row 1 column 2','Matrix row 2 column 1','Matrix row 2 column 2','Vector entry x','Vector entry y'][i]+'" type="number" step="any" value="'+v+'"></label>').join('')+'</div><p id="matrixResult" class="mono" role="status"></p>':'')+
     '<div class="yourturn"><h2>Your turn</h2><p>'+c.task+'</p><div class="row wrap"><a class="button primary" href="#challenges/'+index+'">'+(done.has(index)?'Review the challenge':'Solve the challenge')+'</a><a class="button" href="'+labHref(index)+'">Experiment: '+labName(index)+'</a></div></div>';
   $('main').innerHTML='<div class="head"><div class="headtext">'+meta+'<h1>'+esc(c.name)+'</h1></div></div>'+steps(index,exercise?'challenge':'lesson')+
     '<div class="learning"><article class="sheet">'+content+'<div class="spread bottom">'+(exercise?'<a href="#academy/'+index+'">Back to lesson '+(index+1)+'</a>':prev)+next+'</div></article><nav class="outline" aria-label="All '+(exercise?'challenges':'lessons')+'">'+menu+'</nav></div>';
+  if(c.predict&&!exercise)bindPrediction(index);
   if($('matrixResult')){
     const inputs=[...document.querySelectorAll('.matrix input')];
     const calc=()=>{
@@ -544,56 +547,171 @@ function visualizer(algorithm,lesson){
   stop=()=>clearTimeout(id);start();
 }
 
+// A stored prediction for a lesson with a predict block (see course.js).
+function predictionWidget(i){
+  const c=course[i],chosen=read('predict.'+c.id,null);
+  return '<fieldset class="predict" id="predict"><legend>'+c.predict.question+'</legend>'+c.predict.options.map((o,k)=>'<label><input type="radio" name="predict" value="'+k+'"'+(chosen===k?' checked':'')+'> '+o+'</label>').join('')+
+    '<p class="note" id="predictNote" role="status">'+(chosen===null?'Pick one answer. It stays in this browser and appears next to your measurements.':'Prediction saved.')+'</p></fieldset>';
+}
+function bindPrediction(i){
+  document.querySelectorAll('#predict input').forEach(r=>r.onchange=()=>{save('predict.'+course[i].id,+r.value);$('predictNote').textContent='Prediction saved.';if(window.onPrediction)window.onPrediction()});
+}
+
+// Precision experiment in WebAssembly. Inputs come from the same generator as the native benchmark.
 function benchmarks(lesson){
-  let cancelled=false;
-  const sizes=[1024,8192,32768,65536];
-  const bar='<div class="bench" role="group" aria-label="Benchmark"><div class="row actions">'+button('run','Run benchmark','play','primary')+'</div><dl class="readings">'+
-    reading('FP32 median','m32')+reading('FP64 median','m64')+reading('FP64 / FP32 time','ratio','key')+'</dl></div>';
-  $('main').innerHTML=labHead('Benchmarks','Time the same dot product at two floating-point precisions on this device.',lesson,bar)+
-    '<div class="fields">'+select('size','Elements per vector',sizes.map(s=>s.toLocaleString('en')),2)+select('repeat','Measured batches',[5,9,15],1)+'</div>'+
-    '<section class="panel"><div class="panelhead"><h2>FP32 vs FP64</h2><span class="note">C++ compiled to WebAssembly</span></div>'+
-    '<div class="benchbody"><p id="message" role="status">Press Run benchmark to measure this browser. It takes a few seconds; keep the tab in front.</p><progress id="benchprog" hidden aria-label="Benchmark progress"></progress><div id="report"></div></div></section>'+
-    '<section class="sheet prose"><h2>How the test works</h2><p>Both kernels multiply matching vector entries and add the products in order. After one warm-up batch, batches alternate which precision runs first. Each time includes the browser-to-Wasm call.</p><p>Input size counts the two vectors only, not runtime overhead. The result gap estimates how far FP32 drifts from FP64, which also rounds. These timings describe this browser, device and workload only.</p></section>';
-  stop=()=>{cancelled=true};
-  const clear=()=>{$('report').innerHTML='';for(const k of ['m32','m64','ratio'])$(k).textContent='—';$('message').textContent='Settings changed. Run the benchmark again to measure them.'};
-  $('size').onchange=$('repeat').onchange=clear;
-  const lock=on=>{$('run').disabled=$('size').disabled=$('repeat').disabled=on;$('run').setAttribute('aria-busy',on)};
+  let cancelled=false,running=false,result=null;
+  const P=course.findIndex(c=>c.id==='precision-experiment');
+  const sizes=[1024,16384,1048576];
+  const kinds=[{name:'FP32',bytes:4,u:2**-24,color:C0},{name:'FP64',bytes:8,u:2**-53,color:C1},{name:'FP32 in, FP64 sum',bytes:4,u:2**-53,color:'#46555e'}];
+  const sets=['Positive','Cancelling','Zero sum'];
+  const fmt=n=>n.toLocaleString('en');
+  const sup=e=>[...String(e)].map(ch=>ch==='-'?'⁻':'⁰¹²³⁴⁵⁶⁷⁸⁹'[ch]).join('');
+  const sci=v=>{if(v===0)return '0';const [m,e]=v.toExponential(2).split('e');return +e===0?m:m+'×10'+sup(+e)};
+  const bar='<div class="bench" role="group" aria-label="Measurement"><div class="row actions">'+button('run','Run measurements','play','primary')+'</div><dl class="readings">'+
+    reading('FP64 ÷ FP32 time, '+fmt(sizes[0]),'r0')+reading('FP64 ÷ FP32 time, '+fmt(sizes[2]),'r2','key')+reading('FP32 error, cancelling','e1')+'</dl><span class="status" id="status" role="status">Not run</span></div>';
+  $('main').innerHTML=labHead('Benchmarks','When does lower precision make a dot product faster, and what happens to the error?',lesson,bar)+
+    '<div class="fields">'+select('repeat','Measured batches per variant',[5,9,15],1)+select('accSize','Accuracy table size',sizes.map(fmt),1)+'</div>'+
+    (P>=0?'<section class="sheet prose" id="predictBox"><h2>1. Predict</h2>'+predictionWidget(P)+'</section>':'')+
+    '<section class="panel"><div class="panelhead"><h2>2. Time: WebAssembly in this browser</h2><span class="note">plain loop, one running sum, index order</span></div>'+
+    '<div class="benchbody"><p id="message" role="status">Run the measurements. It times three sizes and three variants, usually within a few seconds. Keep this tab in front.</p><progress id="benchprog" hidden aria-label="Measurement progress"></progress><div id="timing"></div></div></section>'+
+    '<section class="panel"><div class="panelhead"><h2>3. Error against the exact answer</h2><span class="note">no timing involved</span></div><div class="benchbody" id="accuracy"></div></section>'+
+    '<section class="sheet prose" id="interpret"><h2>4. Interpret</h2><p class="note">Run the measurements first. Then compare them with your prediction and answer the questions.</p></section>'+
+    '<section class="sheet prose"><h2>How the test works</h2><p>All variants read the same deterministic inputs (seed 20250101), generated before timing starts. FP64 vectors hold the FP32 values widened exactly, so only the format changes. Each variant gets one warm-up batch, then batches alternate which variant runs first. A batch repeats the call until it lasts at least 8 ms, and the page reports the median and the interquartile range (IQR) across batches. Each call includes the JavaScript-to-Wasm crossing.</p>'+
+    '<p>The exact reference adds every product in a wide fixed-point integer and rounds once, so it is correct to the last bit. Relative error divides by the reference and is undefined when the reference is 0; the scaled error divides by the sum of |xᵢyᵢ| instead and can be compared with the worst-case bound γₙ ≈ n·u.</p>'+
+    '<p>These are WebAssembly timings on this device. Native C++ timings come from <code>build/hkl_dot_bench</code> and are reported separately in <code>docs/experiments/dot-precision.md</code>. Neither measures end-to-end AI performance: a real model also moves activations, launches many kernels and often uses libraries tuned for the hardware.</p></section>';
+  if(P>=0)bindPrediction(P);
+  window.onPrediction=()=>{if(result)interpret()};
+  stop=()=>{cancelled=true;window.onPrediction=null};
+
+  function accuracy(){
+    const n=sizes[+$('accSize').value];
+    let rows='';
+    const out=[];
+    sets.forEach((name,d)=>{
+      lab.prepare(d,n);
+      const ref=lab.reference(n),mag=lab.magnitude(n);
+      rows+='<tr class="ref"><th scope="rowgroup" rowspan="4">'+name+'</th><td>Exact reference</td><td class="n">'+ref.toPrecision(12)+'</td><td></td><td></td><td></td><td></td></tr>';
+      kinds.forEach((k,v)=>{
+        const r=lab.kernel(v,n),abs=Math.abs(r-ref),rel=ref!==0?abs/Math.abs(ref):NaN,scaled=mag>0?abs/mag:0,nu=n*k.u,bound=nu/(1-nu);
+        out.push({d,v,rel,scaled});
+        rows+='<tr><td>'+k.name+'</td><td class="n">'+r.toPrecision(12)+'</td><td class="n">'+sci(abs)+'</td><td class="n">'+(ref!==0?sci(rel):'<span class="undef">undefined, reference is 0</span>')+'</td><td class="n">'+sci(scaled)+'</td><td class="n">'+sci(bound)+'</td></tr>';
+      });
+    });
+    $('accuracy').innerHTML='<table class="acc"><caption>'+fmt(n)+' elements. Relative error = |result − reference| / |reference|. Scaled error = |result − reference| / Σ|xᵢyᵢ|.</caption><thead><tr><th scope="col">Data</th><th scope="col">Variant</th><th scope="col" class="n">Result</th><th scope="col" class="n">Absolute error</th><th scope="col" class="n">Relative error</th><th scope="col" class="n">Scaled error</th><th scope="col" class="n">Bound γₙ</th></tr></thead><tbody>'+rows+'</tbody></table>';
+    const e=out.find(o=>o.d===1&&o.v===0);
+    $('e1').textContent=Number.isFinite(e.rel)?(e.rel*100).toPrecision(3)+'%':'—';
+    return out;
+  }
+  $('accSize').onchange=accuracy;
+  let acc=accuracy();
+
+  const q=(v,p)=>{const s=v.slice().sort((a,b)=>a-b),i=(s.length-1)*p,f=Math.floor(i);return s[f]+(s[Math.min(f+1,s.length-1)]-s[f])*(i-f)};
+  let keep=0;
+  function timeBatch(v,n,loops){
+    const t=performance.now();
+    let s=0;
+    for(let i=0;i<loops;i++)s+=lab.kernel(v,n);
+    const dt=performance.now()-t;
+    keep+=s;   // the results are used, so the calls cannot be removed
+    return dt;
+  }
+  const lock=on=>{running=on;$('repeat').disabled=$('accSize').disabled=on;$('run').innerHTML=icon(on?'close':'play',16)+(on?'Stop':'Run measurements');$('run').setAttribute('aria-pressed',on)};
+  const frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r)));
   $('run').onclick=async()=>{
-    const n=sizes[+$('size').value],r=[5,9,15][+$('repeat').value],loops=Math.ceil(6000000/n);
-    lock(true);$('report').innerHTML='';
-    const prog=$('benchprog');prog.hidden=false;prog.max=r;prog.value=0;
+    if(running){cancelled=true;return}
+    cancelled=false;lock(true);result=null;$('timing').innerHTML='';
+    const batches=[5,9,15][+$('repeat').value],prog=$('benchprog');
+    prog.hidden=false;prog.max=sizes.length*(batches+1);prog.value=0;
+    $('status').textContent='Measuring';$('status').classList.add('active');
     try{
-      lab.prepare();
-      const samples={32:[],64:[]},results={};
-      for(let j=0;j<=r;j++){
-        $('message').textContent=j?'Measuring batch '+j+' of '+r+'…':'Warming up…';prog.value=j;
-        await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve)));
-        if(cancelled)return;
-        for(const bits of (j%2?[32,64]:[64,32])){
-          let answer=0;
-          const t=performance.now();
-          for(let i=0;i<loops;i++)answer=lab.benchmark(bits,n);
-          const us=1000*(performance.now()-t)/loops;
-          if(j)samples[bits].push(us);
-          results[bits]=answer;
+      const res=[];
+      for(const [si,n] of sizes.entries()){
+        lab.prepare(0,n);                                   // inputs outside the timed section
+        const loops=[];
+        for(let v=0;v<3;v++){                               // calibrate, which also warms up
+          let L=1;
+          while(timeBatch(v,n,L)<8&&L<1<<24)L*=2;
+          loops.push(L);timeBatch(v,n,L);
         }
+        prog.value++;
+        const samples=[[],[],[]];
+        for(let b=0;b<batches;b++){
+          $('message').textContent='Measuring '+fmt(n)+' elements, batch '+(b+1)+' of '+batches+'…';
+          await frame();
+          if(cancelled)throw new Error('stopped');
+          for(let k=0;k<3;k++){const v=(b+k)%3;samples[v].push(1e6*timeBatch(v,n,loops[v])/loops[v])}
+          prog.value++;
+        }
+        res.push({n,loops,stats:samples.map(s=>({med:q(s,.5),q1:q(s,.25),q3:q(s,.75),min:Math.min(...s),max:Math.max(...s)}))});
       }
-      const median=b=>samples[b].slice().sort((a,b)=>a-b)[Math.floor(r/2)];
-      const max=Math.max(median(32),median(64),.00001);
-      $('m32').textContent=median(32).toFixed(3)+' µs';$('m64').textContent=median(64).toFixed(3)+' µs';
-      $('ratio').textContent=(median(64)/Math.max(median(32),1e-9)).toFixed(2)+'×';
-      $('message').textContent='Median time per dot product of '+n.toLocaleString('en')+' elements, from '+r+' batches of '+loops.toLocaleString('en')+' calls.';
-      $('report').innerHTML='<div class="benchbars" role="img" aria-label="FP32 median '+median(32).toFixed(3)+' microseconds, FP64 median '+median(64).toFixed(3)+' microseconds">'+[32,64].map(b=>'<div class="benchmark"><b>FP'+b+'</b><span><i class="f'+b+'" style="width:'+(100*median(b)/max).toFixed(1)+'%"></i></span><code>'+median(b).toFixed(3)+' µs</code></div>').join('')+'</div>'+
-        '<table><caption>Measured on this device</caption><thead><tr><th scope="col">Format</th><th scope="col" class="n">Bytes per value</th><th scope="col" class="n">Input size</th><th scope="col" class="n">Fastest batch</th><th scope="col" class="n">Slowest batch</th><th scope="col" class="n">Result</th></tr></thead><tbody>'+
-        [32,64].map(b=>'<tr><td>FP'+b+'</td><td class="n">'+b/8+'</td><td class="n">'+(n*b/4096).toLocaleString('en')+' KiB</td><td class="n">'+Math.min(...samples[b]).toFixed(3)+' µs</td><td class="n">'+Math.max(...samples[b]).toFixed(3)+' µs</td><td class="n">'+results[b].toPrecision(10)+'</td></tr>').join('')+
-        '</tbody></table><p class="note">Absolute result gap: <span class="mono">'+Math.abs(results[32]-results[64]).toPrecision(5)+'</span></p>';
+      result={batches,res};
+      draw();
+      $('message').textContent='Done. Median nanoseconds per element, with the IQR across '+batches+' batches.';
+      $('status').textContent='Measured';
+      interpret();
     }catch(err){
-      console.error(err);
-      $('message').textContent='The benchmark stopped: '+err.message+'. Reload the page and run it again.';
+      $('message').textContent=err.message==='stopped'?'Stopped. Partial results were discarded; run again to measure.':'The measurement failed: '+err.message+'. Reload the page and try again.';
+      $('status').textContent=err.message==='stopped'?'Stopped':'Failed';
+      if(err.message!=='stopped')console.error(err);
     }finally{
-      prog.hidden=true;if(!cancelled)lock(false);
+      prog.hidden=true;$('status').classList.remove('active');
+      if(!$('run'))return;
+      lock(false);
+      acc=accuracy();
     }
   };
+  function ratio(i){const s=result.res[i].stats;return s[1].med/s[0].med}
+  function draw(){
+    const res=result.res;
+    $('r0').textContent=ratio(0).toFixed(2)+'×';$('r2').textContent=ratio(2).toFixed(2)+'×';
+    const max=Math.max(...res.flatMap(r=>r.stats.map((s,v)=>s.q3/r.n)))*1.08;
+    const W=620,rowH=22,groupH=3*rowH+26,L=170,R=W-90,H=res.length*groupH+26,xs=v=>L+(R-L)*v/max;
+    let svg='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Median nanoseconds per element for each variant and size; the table below lists the values">';
+    for(let t=0;t<=4;t++){const v=max*t/4;svg+='<line x1="'+xs(v)+'" x2="'+xs(v)+'" y1="4" y2="'+(H-20)+'" stroke="#17232b1a"/><text x="'+xs(v)+'" y="'+(H-6)+'" text-anchor="middle">'+v.toFixed(2)+'</text>'}
+    res.forEach((r,g)=>{
+      const y0=g*groupH+8;
+      svg+='<text x="0" y="'+(y0+12)+'" class="group">'+fmt(r.n)+' elements</text>';
+      r.stats.forEach((s,v)=>{
+        const y=y0+22+v*rowH,k=kinds[v],med=s.med/r.n;
+        svg+='<text x="12" y="'+(y+4)+'">'+k.name+'</text><line x1="'+xs(s.q1/r.n)+'" x2="'+xs(s.q3/r.n)+'" y1="'+y+'" y2="'+y+'" stroke="'+k.color+'" stroke-width="6" opacity=".35"/>'+
+          '<circle cx="'+xs(med)+'" cy="'+y+'" r="5" fill="'+k.color+'"/><text x="'+(R+8)+'" y="'+(y+4)+'" class="v">'+med.toFixed(3)+'</text>';
+      });
+    });
+    svg+='<text x="'+(R+8)+'" y="'+(H-6)+'">ns / element</text></svg>';
+    $('timing').innerHTML='<div class="dotplot">'+svg+'</div><table class="timings"><caption>Per call, WebAssembly, '+result.batches+' batches</caption><thead><tr><th scope="col">Elements</th><th scope="col">Variant</th><th scope="col" class="n">Input bytes</th><th scope="col" class="n">Calls per batch</th><th scope="col" class="n">Median µs</th><th scope="col" class="n">IQR µs</th><th scope="col" class="n">ns / element</th><th scope="col" class="n">÷ FP32</th></tr></thead><tbody>'+
+      res.map(r=>r.stats.map((s,v)=>'<tr><td class="n">'+(v?'':fmt(r.n))+'</td><td>'+kinds[v].name+'</td><td class="n">'+fmt(2*r.n*kinds[v].bytes)+'</td><td class="n">'+fmt(r.loops[v])+'</td><td class="n">'+(s.med/1000).toFixed(2)+'</td><td class="n">'+(s.q1/1000).toFixed(2)+'–'+(s.q3/1000).toFixed(2)+'</td><td class="n">'+(s.med/r.n).toFixed(3)+'</td><td class="n">'+(s.med/r.stats[0].med).toFixed(2)+'×</td></tr>').join('')).join('')+'</tbody></table>';
+  }
+  // Describe the measurement in the words of the prediction options, then ask for explanations.
+  function interpret(){
+    const word=r=>r>1.15?'FP32 faster':r<0.87?'FP64 faster':'about the same';
+    const a=word(ratio(0)),b=word(ratio(2));
+    const match=a==='about the same'&&b==='about the same'?2:a==='about the same'&&b==='FP32 faster'?1:a==='FP32 faster'&&b==='FP32 faster'?0:a==='FP64 faster'&&b==='FP64 faster'?3:-1;
+    const opts=P>=0?course[P].predict.options:[],mine=P>=0?read('predict.'+course[P].id,null):null;
+    const rel=acc.find(o=>o.d===1&&o.v===0).rel,rel64=acc.find(o=>o.d===1&&o.v===1).rel;
+    const questions=[
+      ['If FP32 and FP64 take about the same time per element, what limits this loop?',[
+        ['Each addition waits for the previous one to finish, whatever the format.',true,'Right. The loop has one running sum, so the additions form a chain. Fewer bytes per value cannot shorten that chain.'],
+        ['FP32 arithmetic is slower than FP64 arithmetic.',false,'Not the limit here. A single FP32 addition is no slower than an FP64 one; both wait in the same chain.'],
+        ['The vectors are too large for the cache.',false,'At 1,024 elements the two FP32 vectors use 8 KiB and fit in the smallest cache, yet the timing is the same.']]],
+      ['Why can FP32 give a huge relative error on the cancelling data, while every single operation rounds by less than 10⁻⁷?',[
+        ['The running sum grows large before the terms cancel. Rounding errors made at that large size remain in the small result.',true,'Right. The scaled error stays small; the relative error is large only because the exact answer is tiny.'],
+        ['FP32 cannot store the inputs exactly.',false,'It can: the inputs were generated as FP32 values, and FP64 holds the same values.'],
+        ['The reference is inaccurate.',false,'The reference is exact before its final rounding. FP64 on the same data is within the bound.']]],
+      ['The zero-sum data has an exact answer of 0. How should you report its error?',[
+        ['Report the absolute or the scaled error; relative error would divide by zero.',true,'Right. That is the rule in this lesson’s challenge.'],
+        ['Report a relative error of 0%.',false,'The computed results are not 0, so the error is not 0%. Dividing by the zero reference is undefined.'],
+        ['Skip the data set, because it cannot go wrong.',false,'It goes wrong in FP32 exactly like the cancelling data.']]]
+    ];
+    $('interpret').innerHTML='<h2>4. Interpret</h2>'+
+      '<p>Measured FP64 ÷ FP32 time: <b class="mono">'+ratio(0).toFixed(2)+'×</b> at 1,024 elements ('+a+') and <b class="mono">'+ratio(2).toFixed(2)+'×</b> at 1,048,576 elements ('+b+').'+(match>=0?' Closest option: “'+opts[match]+'”.':' None of the options describes this run exactly.')+'</p>'+
+      '<p>'+(mine===null?'You did not record a prediction.':'Your prediction: “'+opts[mine]+'”. '+(mine===match?'It matches this run.':'This run differs. Explain why before you read on.'))+'</p>'+
+      '<p>On the cancelling data at '+fmt(sizes[+$('accSize').value])+' elements, FP32 has a relative error of <b class="mono">'+(Number.isFinite(rel)?sci(rel):'—')+'</b> and FP64 <b class="mono">'+(Number.isFinite(rel64)?sci(rel64):'—')+'</b>.</p>'+
+      questions.map(([text,options],qi)=>'<fieldset class="quiz"><legend>'+(qi+1)+'. '+text+'</legend>'+options.map(([o],oi)=>'<label><input type="radio" name="q'+qi+'" value="'+oi+'"> '+o+'</label>').join('')+'<p class="note" id="qf'+qi+'" role="status"></p></fieldset>').join('')+
+      '<p class="note">Faster in the plain loop needs either fewer bytes to move when memory is the limit, or vector code with independent partial sums. The native report shows both effects.</p>';
+    questions.forEach(([,options],qi)=>document.querySelectorAll('input[name=q'+qi+']').forEach(r=>r.onchange=()=>{
+      const [,ok,why]=options[+r.value];const f=$('qf'+qi);f.textContent=(ok?'Correct. ':'Not quite. ')+why;f.className='note '+(ok?'good':'bad');
+    }));
+  }
 }
 
 try{
