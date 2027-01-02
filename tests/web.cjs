@@ -97,7 +97,16 @@ for (const n of [0, 1, 7, 1000, 4099, 65536]) {
     if (dataset === 1 && n > 1) assert.ok(lab.reference(n) !== 0);
   }
 }
-assert.ok(Number.isNaN(lab.kernel(0, 65537)));
+// Golden values shared with tests/test_dot.cpp: native and Wasm give bit-identical results.
+lab.prepare(0, 16384);
+assert.equal(lab.kernel(0, 16384), 143.64945983886719);
+assert.equal(lab.kernel(1, 16384), 143.64972773197005);
+assert.equal(lab.reference(16384), 143.6497277319703);
+lab.prepare(1, 16384);
+assert.equal(lab.kernel(0, 16384), -0.043424241244792938);
+assert.equal(lab.kernel(1, 16384), -4.0673552577058514e-05);
+assert.equal(lab.reference(16384), -4.067346774781766e-05);
+assert.ok(Number.isNaN(lab.kernel(0, 16385)));
 console.log('Wasm dot kernels match JavaScript; exact reference matches BigInt');
 
 for (const [mode, dataset] of [[0,0], [0,1], [1,2], [2,0], [3,0]]) {

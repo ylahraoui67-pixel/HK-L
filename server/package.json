@@ -1,0 +1,44 @@
+{
+  "name": "hkl-server",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Optional HK-L account service: sign-in, progress import and saved experiments",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "env:init": "node scripts/init-env.ts",
+    "db:start": "sh scripts/local-db.sh start",
+    "db:stop": "sh scripts/local-db.sh stop",
+    "db:reset": "sh scripts/local-db.sh reset",
+    "migrate": "node src/migrate.ts up",
+    "migrate:down": "node src/migrate.ts down",
+    "idp": "node src/dev-idp.ts",
+    "start": "node src/index.ts",
+    "dev": "node scripts/dev.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test --test-concurrency=1 test/*.test.ts",
+    "test:e2e": "node test/e2e/account-flow.ts"
+  },
+  "dependencies": {
+    "connect-pg-simple": "10.0.0",
+    "express": "5.3.0",
+    "express-session": "1.19.0",
+    "helmet": "9.0.0",
+    "oidc-provider": "9.16.4",
+    "openid-client": "6.9.1",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/connect-pg-simple": "7.0.3",
+    "@types/express": "5.0.6",
+    "@types/express-session": "1.19.0",
+    "@types/node": "22.20.8",
+    "@types/oidc-provider": "9.16.1",
+    "@types/pg": "8.23.1",
+    "playwright": "1.67.0-alpha-2026-12-17",
+    "typescript": "7.1.2"
+  }
+}

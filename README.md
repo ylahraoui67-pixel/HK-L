@@ -22,10 +22,11 @@ The generator produces 120 examples with a fixed seed. Training uses 96 of them.
 
 ## What you can study
 
-- **Academy and Challenges** pair 14 English and Moroccan Darija lessons with short numeric expressions. The checker supports arithmetic, comparisons and the conditional operator. The first four exercises use integer division. The remaining ones use decimal arithmetic. Progress is saved in this browser when local storage is available.
+- **Academy and Challenges** pair 15 English and Moroccan Darija lessons with short numeric expressions. The checker supports arithmetic, comparisons and the conditional operator. The first four exercises use integer division. The remaining ones use decimal arithmetic. Progress is saved in this browser when local storage is available.
 - **Visualizer** steps through bubble, selection and insertion sort, plus linear and binary search. The timeline shows comparisons and swaps.
 - **AI Playground** runs linear regression, logistic regression, nearest-neighbor voting and a dense network with one or two hidden layers. Change the width, activation or learning rate and inspect the result.
-- **Benchmarks** times FP32 and FP64 dot products in WebAssembly. The report shows median time per call, input bytes and the absolute result gap. Memory figures cover the two input vectors only. Timing depends on the browser and device.
+- **Benchmarks** asks when lower precision makes a dot product faster. It times FP32, FP64 and FP32 inputs with an FP64 sum in WebAssembly at three sizes, with a median and interquartile range for each. It also measures error against an exact reference on positive, cancelling and zero-sum data. Lesson 15 asks for a prediction before the run and questions after it. The [experiment report](docs/experiments/dot-precision.md) gives native and WebAssembly results separately.
+- **AI Playground** also shows a worked forward pass for the neural network and checks one backpropagation gradient against a numerical derivative. Training loss and held-out loss are shown side by side.
 
 For a complete C++ function, try the [native Bubble Sort lesson](lessons/01_bubble_sort/README.md) and [local challenge](challenges/01_bubble_sort/README.md). The browser checker accepts a small subset of expressions. It has no compiler, account system or server-side code runner.
 
@@ -38,14 +39,15 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=O
 cmake --build build --parallel 2
 (cd build && ctest --output-on-failure)
 ./build/hkl_bubble_sort
+./build/hkl_dot_bench
 node tests/web.cjs
 ```
 
-The example prints `Sorted: 1 2 4 5 8` and `Swaps: 4`. CTest covers the native implementation and numerical gradient checks. The Node tests load the actual embedded module and check the lesson answers, algorithms, benchmark results and model behavior.
+The example prints `Sorted: 1 2 4 5 8` and `Swaps: 4`. `hkl_dot_bench` prints the CPU, compiler, flags, timings and errors for the precision experiment (`--quick` for a short run, `--csv FILE` to save). CTest covers the native implementation, numerical gradient checks, the exact dot-product reference, SIMD tails and unaligned inputs, and a short benchmark run. The Node tests load the actual embedded module and check the lesson answers, algorithms, benchmark results and model behavior.
 
 ## Change the browser engine
 
-[core/lab.cpp](core/lab.cpp) contains the browser algorithms, model training, matrix operation and benchmark kernels. The browser supplies the exponential and logarithm functions. To regenerate [web/engine.js](web/engine.js), put a WebAssembly-enabled Clang and wasm-ld on PATH and run the commands below. Set CXX_WASM to the compiler path if necessary.
+[core/lab.cpp](core/lab.cpp) contains the browser algorithms, model training and matrix operation. The dot-product kernels, data generator and exact reference live in [core/numerics/dot.hpp](core/numerics/dot.hpp), which the native benchmark shares. The architecture-specific SIMD kernel in `core/numerics/dot_simd.cpp` is native only. The browser supplies the exponential and logarithm functions. To regenerate [web/engine.js](web/engine.js), put a WebAssembly-enabled Clang and wasm-ld on PATH and run the commands below. Apple's Clang can compile for wasm32, but macOS has no `wasm-ld`. Install LLD, for example with Homebrew's `lld` package. Set CXX_WASM to the compiler path if necessary.
 
 ```sh
 sh scripts/build-wasm.sh

@@ -12,6 +12,7 @@ const paths = {
   check:'M4 12l5 5L20 6', menu:'M3 6h18M3 12h18M3 18h18', close:'M5 5l14 14M5 19 19 5',
   help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 1 1 5 2q-2 1-2 3m0 3h.01',
   chevron:'m6 9 6 6 6-6', shuffle:'M3 6h3c5 0 6 12 12 12h3m-3-3 3 3-3 3M3 18h2q3 0 5-4m4-5q2-3 4-3h3l-3-3m3 3-3 3',
+  account:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21c1-4 4-6 8-6s7 2 8 6', download:'M12 4v11m-5-5 5 5 5-5M4 20h16', upload:'M12 16V4m-5 5 5-5 5 5M4 20h16', trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   github:'M9 22v-4q-5 1-6-2m6 2q0-2 1-2C1 15 2 7 5 6Q4 4 5 2l4 2q3-1 6 0l4-2q1 2 0 4c3 1 4 9-5 10q1 1 1 3v3'
 };
 function icon(name,size=18) {
@@ -40,15 +41,21 @@ function save(key,val){try{localStorage.setItem('hkl.'+key,JSON.stringify(val))}
 const validIndex = i => Number.isInteger(i) && i>=0 && i<course.length;
 const saved=read('solved',[]);
 const done=new Set(Array.isArray(saved) ? saved.filter(validIndex) : []);
+// Solve times by challenge ID, so an import can say when each one was solved.
+const solvedAt=(v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{})(read('solvedAt',{}));
+// Challenges saved in the signed-in account. Shown with local progress, never written into it.
+const accountDone=new Set();
+const isSolved=i=>done.has(i)||accountDone.has(i);
+const solvedCount=()=>course.filter((_,i)=>isSolved(i)).length;
 let lastLesson=validIndex(read('lesson',0)) ? read('lesson',0) : 0;
 function visitLesson(i){lastLesson=i;save('lesson',i)}
 // Resume at the last lesson opened, or at the next unsolved one after it.
 function resumeIndex(){
-  for(let k=0;k<course.length;k++){const i=(lastLesson+k)%course.length;if(!done.has(i))return i}
+  for(let k=0;k<course.length;k++){const i=(lastLesson+k)%course.length;if(!isSolved(i))return i}
   return lastLesson;
 }
 
-const nav={academy:'Academy',challenges:'Challenges',visualizer:'Visualizer',playground:'AI Playground',benchmarks:'Benchmarks'};
+const nav={academy:'Academy',challenges:'Challenges',visualizer:'Visualizer',playground:'AI Playground',benchmarks:'Benchmarks',account:'Account'};
 const models=['Neural network','Logistic regression','K-nearest neighbors','Linear regression'];
 const algorithms=['Bubble sort','Selection sort','Insertion sort','Linear search','Binary search'];
 const defaultLesson={playground:m=>[12,8,9,7][m],visualizer:m=>m>=3?3:2,benchmarks:()=>14};
@@ -61,7 +68,7 @@ function labName(i){
 
 // The three stations of one lesson: read it, solve its challenge, run its experiment.
 function steps(i,current){
-  const solved=done.has(i);
+  const solved=isSolved(i);
   const items=[
     ['lesson','#academy/'+i,'Read','Lesson '+(i+1)],
     ['challenge','#challenges/'+i,'Solve',solved?'Challenge solved':'Challenge '+(i+1)],
@@ -80,11 +87,11 @@ const reading=(label,id,cls='')=>'<div class="'+cls+'"><dt>'+label+'</dt><dd id=
 let stop=()=>{},lab,currentPage='';
 function sidebar(current) {
   const link=k=>'<a href="#'+k+'" '+(current===k?'aria-current="page"':'')+'>'+icon(k)+nav[k]+'</a>';
-  const r=resumeIndex(),all=done.size===course.length;
+  const r=resumeIndex(),count=solvedCount(),all=count===course.length;
   $('side').innerHTML='<a id="brand" href="#academy"><svg class="mark" aria-hidden="true" viewBox="0 0 32 32" width="32" height="32"><rect x="1" y="1" width="30" height="30" rx="4" fill="#fbfcfa" stroke="#17232b" stroke-width="2"/><path d="M6 24H26M8 8V26" stroke="#17232b" stroke-width="1.6"/><path d="M9 23C15 23 14 10 25 9" fill="none" stroke="#b35900" stroke-width="2.4" stroke-linecap="round"/><circle cx="17" cy="16" r="2.6" fill="#f6d84c" stroke="#17232b" stroke-width="1.2"/></svg><span>HK-L<small>Academy</small></span></a>'+
     '<a id="resume" href="#academy/'+r+'"><span class="k">'+(all?'All challenges solved':'Continue with')+'</span><b>'+(r+1)+'. '+esc(course[r].name)+'</b>'+
-    '<progress max="'+course.length+'" value="'+done.size+'" aria-label="Challenges solved"></progress><span class="k">'+done.size+' of '+course.length+' challenges solved</span></a>'+
-    '<nav aria-label="Sections"><p class="group">Learn</p>'+link('academy')+link('challenges')+'<p class="group">Experiment</p>'+link('visualizer')+link('playground')+link('benchmarks')+'</nav>'+
+    '<progress max="'+course.length+'" value="'+count+'" aria-label="Challenges solved"></progress><span class="k">'+count+' of '+course.length+' challenges solved</span></a>'+
+    '<nav aria-label="Sections"><p class="group">Learn</p>'+link('academy')+link('challenges')+'<p class="group">Experiment</p>'+link('visualizer')+link('playground')+link('benchmarks')+'<p class="group">Your data</p>'+link('account')+'</nav>'+
     '<a class="github" href="https://github.com/ylahraoui67-pixel/HK-L" target="_blank" rel="noopener">'+icon('github')+'Source on GitHub</a>';
   $('side').querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>closeMenu(false)));
 }
@@ -96,7 +103,7 @@ function closeMenu(refocus){
 }
 function route(){
   const previous=currentPage,focusedId=document.activeElement?.id;
-  stop(); stop=()=>{};
+  stop(); stop=()=>{}; onAccountChange=null;
   const [name,number,ctx]=location.hash.slice(1).split('/');
   const page=Object.hasOwn(nav,name)?name:'academy';
   const given=number!==undefined && number!=='' && validIndex(+number);
@@ -114,13 +121,14 @@ function route(){
     $('menu').setAttribute('aria-expanded',open);
     if(open)$('resume').focus();
   };
-  $('how').onclick=()=>showHelp('How HK-L works','<p>Each lesson has three steps. Read the explanation in English and Darija, solve a one-line C challenge, then run the matching experiment. The step bar at the top of every page takes you between them.</p><p>All calculations run on this device in a C++ module compiled to WebAssembly. Progress is saved in this browser only. Clearing site data removes it.</p><p><a href="#academy/0">Start from lesson 1</a></p>');
+  $('how').onclick=()=>showHelp('How HK-L works','<p>Each lesson has three steps. Read the explanation in English and Darija, solve a one-line C challenge, then run the matching experiment. The step bar at the top of every page takes you between them.</p><p>All calculations run on this device in a C++ module compiled to WebAssembly. Progress is saved in this browser. When this copy runs with the HK-L service, the Account page can also keep it in an account you sign in to; nothing leaves this browser until you import it.</p><p><a href="#academy/0">Start from lesson 1</a></p>');
   $('guide').close();
   const lesson=page in defaultLesson ? (from&&validIndex(+from[1]) ? +from[1] : labTarget(lastLesson).page===page ? lastLesson : defaultLesson[page](n)) : n;
   if(page==='playground') playground(n<=3?n:0,lesson);
   if(page==='visualizer') visualizer(n<=4?n:0,lesson);
   if(page==='benchmarks') benchmarks(lesson);
   if(page==='academy'||page==='challenges') learn(page,n);
+  if(page==='account') account(number||'');
   const heading=document.querySelector('h1');
   document.title=(page==='academy'||page==='challenges'?course[n].name+' · ':'')+nav[page]+' · HK-L';
   if(previous===page && focusedId && $(focusedId)) $(focusedId).focus();
@@ -397,7 +405,7 @@ function playground(mode,lesson) {
 function learn(page,index){
   const exercise=page==='challenges',c=course[index],isInt=index<4;
   const menu='<h2 class="menuhead">Lessons</h2><ol>'+course.map((l,i)=>(!i||l.group!==course[i-1].group?'<li class="group" aria-hidden="true">'+l.group+'</li>':'')+
-    '<li><a href="#'+page+'/'+i+'" '+(i===index?'aria-current="page"':'')+'><span class="n">'+(i+1)+'</span>'+esc(l.name)+(done.has(i)?'<span class="solved">'+icon('check',14)+'<span class="sr">, solved</span></span>':'')+'</a></li>').join('')+'</ol>';
+    '<li><a href="#'+page+'/'+i+'" '+(i===index?'aria-current="page"':'')+'><span class="n">'+(i+1)+'</span>'+esc(l.name)+(isSolved(i)?'<span class="solved">'+icon('check',14)+'<span class="sr">, solved</span></span>':'')+'</a></li>').join('')+'</ol>';
   const meta='<p class="meta">'+c.group+', '+(exercise?'challenge':'lesson')+' '+(index+1)+' of '+course.length+'</p>';
   const next=index===course.length-1?'<a href="#benchmarks/0/lesson-'+index+'">Open Benchmarks</a>':'<a href="#'+page+'/'+(index+1)+'">Next '+(exercise?'challenge':'lesson')+': '+esc(course[index+1].name)+'</a>';
   const prev=index?'<a href="#'+page+'/'+(index-1)+'">Previous '+(exercise?'challenge':'lesson')+'</a>':'<span></span>';
@@ -409,10 +417,10 @@ function learn(page,index){
     '<div class="row"><button class="primary" type="submit">'+icon('play',15)+'Run tests</button>'+button('hint','Show hint','help','','aria-expanded="false" aria-controls="hinttext"')+'</div><p id="hinttext" class="hint" hidden>'+c.hint+'</p></form>'+
     '<div id="feedback" role="status"></div><div id="results"></div>':
     '<p class="lead">'+c.intro+'</p><div class="darija" dir="rtl" lang="ar"><p class="tag">بالدارجة</p><p>'+darija(c.ar)+'</p></div>'+
-    (c.worked?'<h2>Worked example</h2>':'')+'<pre class="code" dir="ltr">'+esc(c.example)+'</pre>'+(c.worked?'<p class="worked">'+c.worked+'</p>':'')+
+    (c.worked?'<h2>Worked example</h2>':'')+'<pre class="code" dir="ltr" tabindex="0">'+esc(c.example)+'</pre>'+(c.worked?'<p class="worked">'+c.worked+'</p>':'')+
     (c.predict?'<h2>Predict, then measure</h2>'+predictionWidget(index)+'<div class="row wrap"><a class="button primary" href="'+labHref(index)+'">Run the measurements</a></div><p class="note">The measurement page then asks you to explain the differences you see.</p>':'')+
     (index===5?'<h2>Transform a vector</h2><div class="matrix">'+[1,2,3,4,2,3].map((v,i)=>'<label>'+['a','b','c','d','x','y'][i]+'<input aria-label="'+['Matrix row 1 column 1','Matrix row 1 column 2','Matrix row 2 column 1','Matrix row 2 column 2','Vector entry x','Vector entry y'][i]+'" type="number" step="any" value="'+v+'"></label>').join('')+'</div><p id="matrixResult" class="mono" role="status"></p>':'')+
-    '<div class="yourturn"><h2>Your turn</h2><p>'+c.task+'</p><div class="row wrap"><a class="button primary" href="#challenges/'+index+'">'+(done.has(index)?'Review the challenge':'Solve the challenge')+'</a><a class="button" href="'+labHref(index)+'">Experiment: '+labName(index)+'</a></div></div>';
+    '<div class="yourturn"><h2>Your turn</h2><p>'+c.task+'</p><div class="row wrap"><a class="button primary" href="#challenges/'+index+'">'+(isSolved(index)?'Review the challenge':'Solve the challenge')+'</a><a class="button" href="'+labHref(index)+'">Experiment: '+labName(index)+'</a></div></div>';
   $('main').innerHTML='<div class="head"><div class="headtext">'+meta+'<h1>'+esc(c.name)+'</h1></div></div>'+steps(index,exercise?'challenge':'lesson')+
     '<div class="learning"><article class="sheet">'+content+'<div class="spread bottom">'+(exercise?'<a href="#academy/'+index+'">Back to lesson '+(index+1)+'</a>':prev)+next+'</div></article><nav class="outline" aria-label="All '+(exercise?'challenges':'lessons')+'">'+menu+'</nav></div>';
   if(c.predict&&!exercise)bindPrediction(index);
@@ -442,9 +450,15 @@ function learn(page,index){
     const success=source!==null&&passed===c.tests.length;
     $('answer').setAttribute('aria-invalid',source!==null&&!success);
     if(success&&!done.has(index)){
-      done.add(index);save('solved',[...done]);sidebar(page);
+      done.add(index);save('solved',[...done]);
+      if(!solvedAt[c.id]){solvedAt[c.id]=new Date().toISOString();save('solvedAt',solvedAt)}
+      recordSolve(index);
+      sidebar(page);
+    }
+    if(success&&$('steps').querySelector('.solved')===null){
       $('steps').outerHTML=steps(index,'challenge');
-      document.querySelector('.outline [aria-current]').insertAdjacentHTML('beforeend','<span class="solved">'+icon('check',14)+'<span class="sr">, solved</span></span>');
+      const cur=document.querySelector('.outline [aria-current]');
+      if(!cur.querySelector('.solved'))cur.insertAdjacentHTML('beforeend','<span class="solved">'+icon('check',14)+'<span class="sr">, solved</span></span>');
     }
     const after=index<course.length-1?'<a class="button" href="#academy/'+(index+1)+'">Next lesson: '+esc(course[index+1].name)+'</a>':'';
     $('feedback').className=source===null?'':success?'ok':'no';
@@ -452,7 +466,7 @@ function learn(page,index){
       !source.trim()?'<p>Type an expression after <code>return</code>, then run the tests.</p>':
       success?'<p><strong>All '+c.tests.length+' tests passed. Challenge solved.</strong> See the idea at work, then move on.</p><div class="row wrap"><a class="button primary" href="'+labHref(index)+'">Experiment: '+labName(index)+'</a>'+after+'</div>':
       problem&&!passed?'<p><strong>The expression could not run.</strong> '+esc(problem)+'</p>':
-      '<p><strong>'+passed+' of '+c.tests.length+' tests passed.</strong> Compare the failing rows with the expected values'+(problem?'. One input gave an error: '+esc(problem):'')+'. Use the hint if you are stuck.</p>';
+      '<p><strong>'+passed+' of '+c.tests.length+' tests passed.</strong> Compare the failing rows with the expected values'+(problem?'. One input gave an error: '+esc(problem.replace(/\.$/,'')):'')+'. Use the hint if you are stuck.</p>';
     $('results').innerHTML='<table><caption>'+(source===null?'Tests your expression must pass':'Test results')+'</caption><thead><tr><th scope="col">Inputs</th><th scope="col" class="n">Expected</th><th scope="col" class="n">Your result</th><th scope="col">Status</th></tr></thead><tbody>'+rows+'</tbody></table>'+
       (source!==null&&!success&&source.trim()?'<details><summary>Show one solution</summary><code dir="ltr">'+esc(c.answer)+'</code></details>':'');
   }
@@ -573,15 +587,64 @@ function benchmarks(lesson){
     '<div class="fields">'+select('repeat','Measured batches per variant',[5,9,15],1)+select('accSize','Accuracy table size',sizes.map(fmt),1)+'</div>'+
     (P>=0?'<section class="sheet prose" id="predictBox"><h2>1. Predict</h2>'+predictionWidget(P)+'</section>':'')+
     '<section class="panel"><div class="panelhead"><h2>2. Time: WebAssembly in this browser</h2><span class="note">plain loop, one running sum, index order</span></div>'+
-    '<div class="benchbody"><p id="message" role="status">Run the measurements. It times three sizes and three variants, usually within a few seconds. Keep this tab in front.</p><progress id="benchprog" hidden aria-label="Measurement progress"></progress><div id="timing"></div></div></section>'+
+    '<div class="benchbody"><p id="message" role="status">Run the measurements. It times three sizes and three variants, usually in under ten seconds. Keep this tab in front.</p><progress id="benchprog" hidden aria-label="Measurement progress"></progress><div id="timing"></div><div id="saveRun" class="saverun"></div></div></section>'+
     '<section class="panel"><div class="panelhead"><h2>3. Error against the exact answer</h2><span class="note">no timing involved</span></div><div class="benchbody" id="accuracy"></div></section>'+
     '<section class="sheet prose" id="interpret"><h2>4. Interpret</h2><p class="note">Run the measurements first. Then compare them with your prediction and answer the questions.</p></section>'+
-    '<section class="sheet prose"><h2>How the test works</h2><p>All variants read the same deterministic inputs (seed 20250101), generated before timing starts. FP64 vectors hold the FP32 values widened exactly, so only the format changes. Each variant gets one warm-up batch, then batches alternate which variant runs first. A batch repeats the call until it lasts at least 8 ms, and the page reports the median and the interquartile range (IQR) across batches. Each call includes the JavaScript-to-Wasm crossing.</p>'+
+    '<section class="sheet prose"><h2>How the test works</h2><p>All variants read the same deterministic inputs (seed 20250101), generated before timing starts. FP64 vectors hold the FP32 values widened exactly, so only the format changes. Each variant gets one warm-up batch, then batches alternate which variant runs first. A batch repeats the call until it lasts at least 25 ms, which keeps the browser’s coarse timer (often 0.1 ms) below 0.5% of a batch, and the page reports the median and the interquartile range (IQR) across batches. Each call includes the JavaScript-to-Wasm crossing.</p>'+
     '<p>The exact reference adds every product in a wide fixed-point integer and rounds once, so it is correct to the last bit. Relative error divides by the reference and is undefined when the reference is 0; the scaled error divides by the sum of |xᵢyᵢ| instead and can be compared with the worst-case bound γₙ ≈ n·u.</p>'+
     '<p>These are WebAssembly timings on this device. Native C++ timings come from <code>build/hkl_dot_bench</code> and are reported separately in <code>docs/experiments/dot-precision.md</code>. Neither measures end-to-end AI performance: a real model also moves activations, launches many kernels and often uses libraries tuned for the hardware.</p></section>';
   if(P>=0)bindPrediction(P);
   window.onPrediction=()=>{if(result)interpret()};
   stop=()=>{cancelled=true;window.onPrediction=null};
+  onAccountChange=()=>renderSave();
+  // Saving: one client run ID per measurement, so a retried save cannot create a duplicate.
+  // A run measured while signed out waits in this tab (sessionStorage) across the sign-in.
+  let unsaved=null,saveState='',saveMsg='';
+  try{unsaved=JSON.parse(sessionStorage.getItem('hkl.unsavedRun'))}catch{unsaved=null}
+  const carried=()=>unsaved&&(!result||unsaved.measuredAt!==result.measuredAt);
+  function buildRun(){
+    const datasetIds=['positive','cancelling','zero-sum'];
+    const brand=navigator.userAgentData?.brands?.find(b=>!/not.a.brand/i.test(b.brand)&&b.brand!=='Chromium')||navigator.userAgentData?.brands?.find(b=>b.brand==='Chromium');
+    return {
+      clientRunId:crypto.randomUUID(),kind:'dot-benchmark',
+      title:'Dot product precision, '+result.batches+' batches per variant',
+      runtime:'WebAssembly in '+(brand?brand.brand+' '+brand.version:'a browser')+', timed with performance.now()',
+      measuredAt:result.measuredAt,seed:20250101,units:{time:'ns per call',error:'dimensionless'},
+      environment:{userAgent:navigator.userAgent.slice(0,400),hardwareConcurrency:Number.isInteger(navigator.hardwareConcurrency)?navigator.hardwareConcurrency:null,engine:'webassembly',wasmModuleBytes:engine.bytes,engineSha256:engine.sha256},
+      config:{sizes,batchesPerVariant:result.batches,minBatchMs:25,variants:kinds.map(k=>k.name),datasets:datasetIds,accuracySize:result.acc[0].n,generator:'lcg32'},
+      results:{
+        timing:result.res.flatMap(r=>r.stats.map((t,v)=>({n:r.n,variant:kinds[v].name,callsPerBatch:r.loops[v],medianNs:t.med,q1Ns:t.q1,q3Ns:t.q3,minNs:t.min,maxNs:t.max}))),
+        accuracy:result.acc.map(o=>({dataset:datasetIds[o.d],n:o.n,variant:kinds[o.v].name,result:o.r,reference:o.ref,absoluteError:o.abs,relativeError:Number.isFinite(o.rel)?o.rel:null,scaledError:o.scaled}))
+      }
+    };
+  }
+  function renderSave(){
+    const box=$('saveRun');if(!box)return;
+    const st=HKLAccount.state;
+    if(!HKLAccount.enabled||!unsaved||st.status==='checking'){box.innerHTML='';return}
+    const from=carried()?'<p>A run measured '+when(unsaved.measuredAt)+', before you signed in, is ready to save. The tables above show only runs measured on this visit.</p>':'';
+    if(saveState==='saved'){box.innerHTML='<p class="note good" role="status">'+icon('check',14)+' Saved to your account as self-reported results. <a href="#account">See saved runs</a></p>';return}
+    if(st.status==='signed-in'){
+      box.innerHTML=from+'<div class="row wrap">'+button('saveBtn',saveState==='saving'?'Saving…':saveState==='failed'?'Try saving again':'Save run to account','upload',saveState==='saving'?'':'primary',saveState==='saving'?'disabled':'')+
+        (carried()?button('discardRun','Discard it','close','quiet'):'')+'<p class="note'+(saveState==='failed'?' bad':'')+'" id="saveMsg" role="status">'+saveMsg+'</p></div>';
+      $('saveBtn').onclick=saveRun;
+      if($('discardRun'))$('discardRun').onclick=()=>{sessionStorage.removeItem('hkl.unsavedRun');unsaved=result?result.run:null;saveState=saveMsg='';renderSave()};
+    }else if(st.status==='signed-out'){
+      box.innerHTML='<p class="note">'+(carried()?'A run measured before sign-in is waiting in this tab. ':'')+'<a id="saveSignIn" href="'+esc(HKLAccount.signInUrl('#benchmarks/0/lesson-'+lesson))+'">Sign in</a> to save this run to your account. It is kept in this tab until you come back.</p>';
+      $('saveSignIn').onclick=()=>{try{sessionStorage.setItem('hkl.unsavedRun',JSON.stringify(unsaved))}catch{}};
+    }else box.innerHTML='<p class="note">'+(st.status==='offline'?'The account service cannot be reached, so this run cannot be saved now.':'Saving is not available right now.')+' The results on this page are unchanged.</p>';
+  }
+  async function saveRun(){
+    if(!unsaved.environment.engineSha256)unsaved.environment.engineSha256=engine.sha256;
+    if(!unsaved.environment.engineSha256){saveState='failed';saveMsg='This browser could not compute the engine hash, which a saved run needs.';renderSave();return}
+    saveState='saving';saveMsg='';renderSave();
+    try{
+      await HKLAccount.saveRun(unsaved);
+      sessionStorage.removeItem('hkl.unsavedRun');saveState='saved';
+    }catch(err){saveState='failed';saveMsg=err.message}
+    if(currentPage==='benchmarks')renderSave();
+  }
+  renderSave();
 
   function accuracy(){
     const n=sizes[+$('accSize').value];
@@ -593,13 +656,13 @@ function benchmarks(lesson){
       rows+='<tr class="ref"><th scope="rowgroup" rowspan="4">'+name+'</th><td>Exact reference</td><td class="n">'+ref.toPrecision(12)+'</td><td></td><td></td><td></td><td></td></tr>';
       kinds.forEach((k,v)=>{
         const r=lab.kernel(v,n),abs=Math.abs(r-ref),rel=ref!==0?abs/Math.abs(ref):NaN,scaled=mag>0?abs/mag:0,nu=n*k.u,bound=nu/(1-nu);
-        out.push({d,v,rel,scaled});
+        out.push({d,v,n,r,ref,abs,rel,scaled});
         rows+='<tr><td>'+k.name+'</td><td class="n">'+r.toPrecision(12)+'</td><td class="n">'+sci(abs)+'</td><td class="n">'+(ref!==0?sci(rel):'<span class="undef">undefined, reference is 0</span>')+'</td><td class="n">'+sci(scaled)+'</td><td class="n">'+sci(bound)+'</td></tr>';
       });
     });
     $('accuracy').innerHTML='<table class="acc"><caption>'+fmt(n)+' elements. Relative error = |result − reference| / |reference|. Scaled error = |result − reference| / Σ|xᵢyᵢ|.</caption><thead><tr><th scope="col">Data</th><th scope="col">Variant</th><th scope="col" class="n">Result</th><th scope="col" class="n">Absolute error</th><th scope="col" class="n">Relative error</th><th scope="col" class="n">Scaled error</th><th scope="col" class="n">Bound γₙ</th></tr></thead><tbody>'+rows+'</tbody></table>';
     const e=out.find(o=>o.d===1&&o.v===0);
-    $('e1').textContent=Number.isFinite(e.rel)?(e.rel*100).toPrecision(3)+'%':'—';
+    $('e1').textContent=Number.isFinite(e.rel)?sci(e.rel):'—';
     return out;
   }
   $('accSize').onchange=accuracy;
@@ -630,7 +693,7 @@ function benchmarks(lesson){
         const loops=[];
         for(let v=0;v<3;v++){                               // calibrate, which also warms up
           let L=1;
-          while(timeBatch(v,n,L)<8&&L<1<<24)L*=2;
+          while(timeBatch(v,n,L)<25&&L<1<<24)L*=2;
           loops.push(L);timeBatch(v,n,L);
         }
         prog.value++;
@@ -644,8 +707,9 @@ function benchmarks(lesson){
         }
         res.push({n,loops,stats:samples.map(s=>({med:q(s,.5),q1:q(s,.25),q3:q(s,.75),min:Math.min(...s),max:Math.max(...s)}))});
       }
-      result={batches,res};
-      draw();
+      result={batches,res,measuredAt:new Date().toISOString(),acc:accuracy()};
+      result.run=unsaved=buildRun();saveState=saveMsg='';
+      draw();renderSave();
       $('message').textContent='Done. Median nanoseconds per element, with the IQR across '+batches+' batches.';
       $('status').textContent='Measured';
       interpret();
@@ -677,8 +741,8 @@ function benchmarks(lesson){
           '<circle cx="'+xs(med)+'" cy="'+y+'" r="5" fill="'+k.color+'"/><text x="'+(R+8)+'" y="'+(y+4)+'" class="v">'+med.toFixed(3)+'</text>';
       });
     });
-    svg+='<text x="'+(R+8)+'" y="'+(H-6)+'">ns / element</text></svg>';
-    $('timing').innerHTML='<div class="dotplot">'+svg+'</div><table class="timings"><caption>Per call, WebAssembly, '+result.batches+' batches</caption><thead><tr><th scope="col">Elements</th><th scope="col">Variant</th><th scope="col" class="n">Input bytes</th><th scope="col" class="n">Calls per batch</th><th scope="col" class="n">Median µs</th><th scope="col" class="n">IQR µs</th><th scope="col" class="n">ns / element</th><th scope="col" class="n">÷ FP32</th></tr></thead><tbody>'+
+    svg+='</svg>';
+    $('timing').innerHTML='<div class="dotplot"><p class="note">Median nanoseconds per element (dot) and IQR (bar). Equal times per element mean the format does not matter.</p>'+svg+'</div><table class="timings"><caption>Per call, WebAssembly, '+result.batches+' batches</caption><thead><tr><th scope="col">Elements</th><th scope="col">Variant</th><th scope="col" class="n">Input bytes</th><th scope="col" class="n">Calls per batch</th><th scope="col" class="n">Median µs</th><th scope="col" class="n">IQR µs</th><th scope="col" class="n">ns / element</th><th scope="col" class="n">÷ FP32</th></tr></thead><tbody>'+
       res.map(r=>r.stats.map((s,v)=>'<tr><td class="n">'+(v?'':fmt(r.n))+'</td><td>'+kinds[v].name+'</td><td class="n">'+fmt(2*r.n*kinds[v].bytes)+'</td><td class="n">'+fmt(r.loops[v])+'</td><td class="n">'+(s.med/1000).toFixed(2)+'</td><td class="n">'+(s.q1/1000).toFixed(2)+'–'+(s.q3/1000).toFixed(2)+'</td><td class="n">'+(s.med/r.n).toFixed(3)+'</td><td class="n">'+(s.med/r.stats[0].med).toFixed(2)+'×</td></tr>').join('')).join('')+'</tbody></table>';
   }
   // Describe the measurement in the words of the prediction options, then ask for explanations.
@@ -690,15 +754,15 @@ function benchmarks(lesson){
     const rel=acc.find(o=>o.d===1&&o.v===0).rel,rel64=acc.find(o=>o.d===1&&o.v===1).rel;
     const questions=[
       ['If FP32 and FP64 take about the same time per element, what limits this loop?',[
-        ['Each addition waits for the previous one to finish, whatever the format.',true,'Right. The loop has one running sum, so the additions form a chain. Fewer bytes per value cannot shorten that chain.'],
+        ['Each addition waits for the previous one to finish, whatever the format.',true,'The loop has one running sum, so the additions form a chain. Fewer bytes per value cannot shorten that chain.'],
         ['FP32 arithmetic is slower than FP64 arithmetic.',false,'Not the limit here. A single FP32 addition is no slower than an FP64 one; both wait in the same chain.'],
         ['The vectors are too large for the cache.',false,'At 1,024 elements the two FP32 vectors use 8 KiB and fit in the smallest cache, yet the timing is the same.']]],
       ['Why can FP32 give a huge relative error on the cancelling data, while every single operation rounds by less than 10⁻⁷?',[
-        ['The running sum grows large before the terms cancel. Rounding errors made at that large size remain in the small result.',true,'Right. The scaled error stays small; the relative error is large only because the exact answer is tiny.'],
+        ['The running sum grows large before the terms cancel. Rounding errors made at that large size remain in the small result.',true,'The scaled error stays small; the relative error is large only because the exact answer is tiny.'],
         ['FP32 cannot store the inputs exactly.',false,'It can: the inputs were generated as FP32 values, and FP64 holds the same values.'],
         ['The reference is inaccurate.',false,'The reference is exact before its final rounding. FP64 on the same data is within the bound.']]],
       ['The zero-sum data has an exact answer of 0. How should you report its error?',[
-        ['Report the absolute or the scaled error; relative error would divide by zero.',true,'Right. That is the rule in this lesson’s challenge.'],
+        ['Report the absolute or the scaled error; relative error would divide by zero.',true,'That is the rule in this lesson’s challenge.'],
         ['Report a relative error of 0%.',false,'The computed results are not 0, so the error is not 0%. Dividing by the zero reference is undefined.'],
         ['Skip the data set, because it cannot go wrong.',false,'It goes wrong in FP32 exactly like the cancelling data.']]]
     ];
@@ -714,11 +778,192 @@ function benchmarks(lesson){
   }
 }
 
+// ---- Account: optional sign-in, explicit import, saved runs, export and deletion ----
+// Every list below shows records returned by the service. Nothing is drawn from guesses.
+let onAccountChange=null;
+const idIndex=id=>course.findIndex(c=>c.id===id);
+const when=iso=>iso?new Date(iso).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}):'—';
+function setAccountProgress(items){
+  accountDone.clear();
+  for(const it of items){const i=idIndex(it.challengeId);if(i>=0)accountDone.add(i)}
+}
+async function refreshAccountProgress(){
+  if(HKLAccount.state.status!=='signed-in'){accountDone.clear();return null}
+  const p=await HKLAccount.progress();
+  setAccountProgress(p.items);
+  return p.items;
+}
+// A challenge solved while signed in goes to the account too. If that fails it is still
+// saved in this browser, and the Account page offers it for import.
+function recordSolve(i){
+  if(HKLAccount.state.status!=='signed-in')return;
+  const id=course[i].id;
+  HKLAccount.solve(id,solvedAt[id]||null).then(()=>{accountDone.add(i)}).catch(()=>{});
+}
+function confirmAction(title,text,label){
+  return new Promise(resolve=>{
+    let answered=false;
+    showHelp(title,'<p>'+text+'</p><div class="row wrap confirm">'+button('confirmYes',label,'trash','danger')+button('confirmNo','Cancel')+'</div>');
+    const finish=v=>{answered=true;$('guide').close();resolve(v)};
+    $('confirmYes').onclick=()=>finish(true);
+    $('confirmNo').onclick=()=>finish(false);
+    $('guide').addEventListener('close',()=>{if(!answered)resolve(false)},{once:true});
+    $('confirmNo').focus();
+  });
+}
+const signInErrors={
+  'provider-unavailable':'The sign-in provider did not answer, so sign-in could not start. Progress in this browser is unchanged. Try again in a moment.',
+  'login-expired':'That sign-in attempt took longer than 10 minutes or was opened in another tab. Start again below.',
+  'login-failed':'The sign-in provider did not confirm who you are. Start again below.',
+  'server-error':'The service failed while signing you in. Progress in this browser is unchanged.'
+};
+
+let accountView=0;
+function account(sub){
+  const view=++accountView,live=()=>view===accountView&&currentPage==='account';
+  onAccountChange=()=>{if(live())account(sub)};
+  const st=HKLAccount.state;
+  const localIdx=[...done].sort((a,b)=>a-b);
+  const errCode=/^error-([a-z-]+)$/.exec(sub)?.[1];
+  const head='<div class="head"><div class="headtext"><h1>Account</h1><p>Keep challenge progress and saved benchmark runs in an account, and open them from another browser.</p></div></div>';
+  const here='<section class="sheet acct-here"><h2>This browser</h2><p><b class="mono">'+done.size+'</b> of '+course.length+' challenges solved here. They stay in this browser whether or not you sign in.</p></section>';
+  const panel=(title,note,id,content)=>'<section class="panel" id="'+id+'"><div class="panelhead"><h2>'+title+'</h2>'+(note?'<span class="note">'+note+'</span>':'')+'</div><div class="benchbody" id="'+id+'Body">'+content+'</div></section>';
+  let body='';
+  if(st.status==='unavailable')
+    body='<section class="sheet prose acct-state" id="acctState"><h2>Accounts are off in this copy</h2><p>This copy of HK-L is served as plain files, so it has no account service. Every lesson, challenge and experiment works without one, and progress stays in this browser.</p><p class="note">To try accounts on your own computer, start the HK-L service as described in <code>server/README.md</code>.</p></section>';
+  else if(st.status==='checking')
+    body='<section class="sheet acct-state" id="acctState"><p role="status">Checking whether you are signed in…</p></section>';
+  else if(st.status==='offline'||st.status==='error')
+    body='<section class="sheet prose acct-state warn" id="acctState"><h2>'+(st.status==='offline'?'The account service cannot be reached':'The account service reported a problem')+'</h2><p>'+esc(st.message||'')+'</p><p>Lessons, challenges and experiments keep working, and progress is saved in this browser.</p><div class="row wrap">'+button('retryCheck','Try again','reset')+'</div></section>';
+  else if(st.status==='signed-out'){
+    const notice=errCode?signInErrors[errCode]||'Sign-in did not complete.':st.deleted?'Your account and everything saved in it were deleted from the service. Progress in this browser is unchanged.':st.expired?'Your session has ended. Sign in again to see your saved data; progress in this browser is kept.':'';
+    body='<section class="sheet prose acct-state'+(errCode?' warn':'')+'" id="acctState">'+(notice?'<p class="notice" role="status">'+notice+'</p>':'')+
+      '<h2>Sign in to keep your work</h2><p>Signing in uploads nothing. After you sign in you choose whether to import the '+done.size+' challenge'+(done.size===1?'':'s')+' solved in this browser, and you choose which benchmark runs to save.</p>'+
+      '<div class="row wrap"><a class="button primary" id="signIn" href="'+esc(HKLAccount.signInUrl('#account'))+'">'+icon('account',16)+'Sign in</a></div></section>';
+  }else if(st.status==='signed-in'){
+    const name=st.user.displayName||'your account';
+    body='<section class="sheet acct-who"><div class="row spread wrap"><div><h2>Signed in as '+esc(name)+'</h2><p class="note">This session ends '+when(st.expiresAt)+'.</p></div>'+button('signOut','Sign out','','')+'</div><p class="note bad" id="whoMsg" role="status"></p></section>'+
+      panel('Challenge progress','Stable challenge IDs, one record per challenge','acctProgress','<p role="status">Loading your saved progress…</p>')+
+      panel('Saved runs','Measured in a browser and sent by it, so labelled self-reported','acctRuns','<p role="status">Loading saved runs…</p>')+
+      '<section class="sheet prose" id="acctData"><h2>Your saved data</h2><p>Download everything the service stores about you as one JSON file, or delete all of it.</p><div class="row wrap"><a class="button" id="export" href="'+HKLAccount.exportUrl()+'" download="hkl-account-export.json">'+icon('download',16)+'Export as JSON</a>'+button('deleteAll','Delete account and saved data','trash','danger')+'</div><p class="note">Deleting removes the account, its progress and its saved runs from the service. Progress in this browser stays.</p><p class="note bad" id="dataMsg" role="status"></p></section>';
+  }
+  $('main').innerHTML=head+'<div class="acct">'+body+here+'</div>';
+  if($('retryCheck'))$('retryCheck').onclick=()=>HKLAccount.check();
+  if(st.status!=='signed-in')return;
+
+  $('signOut').onclick=async()=>{
+    $('signOut').disabled=true;
+    try{await HKLAccount.signOut();accountDone.clear();sidebar(currentPage)}
+    catch(err){if(live()){$('whoMsg').textContent=err.message+' You are still signed in.';$('signOut').disabled=false}}
+  };
+  $('deleteAll').onclick=async()=>{
+    const yes=await confirmAction('Delete account and saved data?','This permanently removes your account, '+accountDone.size+' saved challenge'+(accountDone.size===1?'':'s')+' and all saved runs from the service. Progress in this browser is not touched. Export first if you want a copy.','Delete everything');
+    if(!yes||!live())return;
+    $('deleteAll').disabled=true;
+    try{await HKLAccount.deleteAccount();HKLAccount.clearPending(localStorage);accountDone.clear();sidebar(currentPage)}
+    catch(err){if(live()){$('dataMsg').textContent=err.message+' Nothing was deleted.';$('deleteAll').disabled=false}}
+  };
+
+  let accountIds=[],importMsg='';
+  function drawProgress(){
+    const inAccount=new Set(accountIds.map(idIndex));
+    const missing=localIdx.filter(i=>!inAccount.has(i));
+    const pending=HKLAccount.hasPending(localStorage,st.user.id);
+    const action=pending?'<p>An earlier import did not finish. Retrying sends the same request again, so nothing is counted twice.</p>'+button('import','Retry import','upload','primary'):
+      missing.length?'<p>'+missing.length+' challenge'+(missing.length===1?' is':'s are')+' solved in this browser but not saved in your account.</p>'+button('import','Import '+missing.length+' from this browser','upload','primary'):
+      localIdx.length?'<p>Everything solved in this browser is already in your account.</p>':'<p>Nothing to import: no challenges are solved in this browser yet.</p>';
+    const rows=course.map((c,i)=>{
+      const l=done.has(i),a=inAccount.has(i);
+      if(!l&&!a)return '';
+      const mark=v=>v?icon('check',14)+'Solved':'<span class="undef">not here</span>';
+      return '<tr><td class="n">'+(i+1)+'</td><td><a href="#challenges/'+i+'">'+esc(c.name)+'</a> <code class="idcode">'+c.id+'</code></td><td>'+mark(l)+'</td><td>'+mark(a)+'</td></tr>';
+    }).join('');
+    $('acctProgressBody').innerHTML='<div class="importbox">'+action+'<p class="note" id="importMsg" role="status">'+importMsg+'</p></div>'+
+      (rows?'<table class="acctprog"><caption>'+accountIds.length+' of '+course.length+' saved in your account</caption><thead><tr><th scope="col" class="n">#</th><th scope="col">Challenge</th><th scope="col">This browser</th><th scope="col">Account</th></tr></thead><tbody>'+rows+'</tbody></table>':
+        '<p class="empty-state">No challenges saved in this account yet. Solve one in <a href="#challenges">Challenges</a> and it is saved here while you are signed in.</p>');
+    if($('import'))$('import').onclick=doImport;
+  }
+  async function loadProgress(){
+    try{const items=await refreshAccountProgress();if(!live())return;accountIds=items.map(i=>i.challengeId);drawProgress();sidebar(currentPage)}
+    catch(err){if(live()&&HKLAccount.state.status==='signed-in'){$('acctProgressBody').innerHTML='<p class="bad" role="alert">'+esc(err.message)+'</p>'+button('reloadProgress','Try again','reset');$('reloadProgress').onclick=loadProgress}}
+  }
+  async function doImport(){
+    const req=HKLAccount.importRequest(localIdx.map(i=>course[i].id),solvedAt,accountIds,localStorage,st.user.id,()=>crypto.randomUUID());
+    $('import').disabled=true;$('importMsg').textContent='Importing '+req.items.length+' challenge'+(req.items.length===1?'':'s')+'…';
+    try{
+      const r=await HKLAccount.importProgress(req);
+      HKLAccount.clearPending(localStorage);
+      importMsg='Imported '+r.added+' challenge'+(r.added===1?'':'s')+'.'+(r.alreadySaved?' '+r.alreadySaved+' were already in your account and kept their first saved record.':'')+' This browser still has its own copy.';
+      await loadProgress();
+    }catch(err){
+      if(!live())return;
+      if(err.kind==='rejected'&&err.status===422){HKLAccount.clearPending(localStorage);importMsg='The service refused this import: '+err.message+' Progress in this browser is unchanged.'}
+      else importMsg=err.message+' The import is kept and can be retried. Progress in this browser is unchanged.';
+      if(HKLAccount.state.status==='signed-in')drawProgress();
+    }
+  }
+
+  function drawRuns(items){
+    if(!items.length){$('acctRunsBody').innerHTML='<p class="empty-state">No saved runs yet. Run the measurements on the <a href="#benchmarks">Benchmarks</a> page, then choose Save run to account.</p>';return}
+    $('acctRunsBody').innerHTML='<table class="runs"><caption>'+items.length+' saved run'+(items.length===1?'':'s')+', newest first</caption><thead><tr><th scope="col">Run</th><th scope="col">Measured</th><th scope="col">Runtime</th><th scope="col">Source</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>'+
+      items.map(r=>'<tr data-run="'+r.id+'"><td>'+esc(r.title)+'</td><td>'+when(r.measuredAt)+'</td><td>'+esc(r.runtime)+'</td><td><span class="selfrep">Self-reported</span></td><td class="runactions">'+
+        '<button type="button" class="quiet" data-details="'+r.id+'" aria-expanded="false">Details</button><button type="button" class="quiet" data-delete="'+r.id+'">'+icon('trash',15)+'Delete</button></td></tr>'+
+        '<tr class="rundetail" id="detail-'+r.id+'" hidden><td colspan="5"></td></tr>').join('')+'</tbody></table><p class="note bad" id="runsMsg" role="status"></p>';
+    $('acctRunsBody').querySelectorAll('[data-details]').forEach(b=>b.onclick=()=>showRun(b));
+    $('acctRunsBody').querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>removeRun(b.dataset.delete));
+  }
+  async function showRun(b){
+    const id=b.dataset.details,row=$('detail-'+id),open=row.hidden;
+    row.hidden=!open;b.setAttribute('aria-expanded',open);b.textContent=open?'Hide details':'Details';
+    if(!open||row.dataset.loaded)return;
+    row.firstChild.innerHTML='<p role="status">Loading the run…</p>';
+    try{
+      const r=await HKLAccount.run(id);
+      row.dataset.loaded='1';
+      const c=r.config,e=r.environment;
+      row.firstChild.innerHTML='<dl class="runmeta">'+
+        [['Sizes',c.sizes.map(n=>n.toLocaleString('en')).join(', ')+' elements'],['Batches per variant',c.batchesPerVariant+', at least '+c.minBatchMs+' ms each'],['Variants',c.variants.join('; ')],
+         ['Inputs','generator '+c.generator+', seed '+r.seed],['Accuracy size',c.accuracySize.toLocaleString('en')+' elements'],['Units','time in '+r.units.time+', error '+r.units.error],
+         ['Engine','WebAssembly, '+e.wasmModuleBytes.toLocaleString('en')+' bytes, SHA-256 '+e.engineSha256.slice(0,16)+'…'],['Threads reported',e.hardwareConcurrency??'not reported'],['Saved',when(r.savedAt)]]
+        .map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+esc(String(v))+'</dd></div>').join('')+'</dl>'+
+        '<table class="timings"><caption>Median per call, as reported by the browser</caption><thead><tr><th scope="col" class="n">Elements</th><th scope="col">Variant</th><th scope="col" class="n">Median µs</th><th scope="col" class="n">IQR µs</th><th scope="col" class="n">ns / element</th></tr></thead><tbody>'+
+        r.results.timing.map(t=>'<tr><td class="n">'+t.n.toLocaleString('en')+'</td><td>'+esc(t.variant)+'</td><td class="n">'+(t.medianNs/1000).toFixed(2)+'</td><td class="n">'+(t.q1Ns/1000).toFixed(2)+'–'+(t.q3Ns/1000).toFixed(2)+'</td><td class="n">'+(t.medianNs/t.n).toFixed(3)+'</td></tr>').join('')+'</tbody></table>';
+    }catch(err){row.firstChild.innerHTML='<p class="bad" role="alert">'+esc(err.message)+'</p>'}
+  }
+  async function removeRun(id){
+    const yes=await confirmAction('Delete this saved run?','The run is removed from your account. This cannot be undone.','Delete run');
+    if(!yes||!live())return;
+    try{await HKLAccount.deleteRun(id);await loadRuns()}
+    catch(err){if(live()&&$('runsMsg'))$('runsMsg').textContent=err.message}
+  }
+  async function loadRuns(){
+    try{const r=await HKLAccount.runs();if(live())drawRuns(r.items)}
+    catch(err){if(live()&&HKLAccount.state.status==='signed-in'){$('acctRunsBody').innerHTML='<p class="bad" role="alert">'+esc(err.message)+'</p>'+button('reloadRuns','Try again','reset');$('reloadRuns').onclick=loadRuns}}
+  }
+  loadProgress();loadRuns();
+}
+
+let engine={bytes:0,sha256:null};
 try{
-  const module=new WebAssembly.Module(Uint8Array.from(atob(HKL_WASM),v=>v.charCodeAt(0)));
+  const bytes=Uint8Array.from(atob(HKL_WASM),v=>v.charCodeAt(0));
+  const module=new WebAssembly.Module(bytes);
   lab=new WebAssembly.Instance(module,{math:Math}).exports;
+  engine.bytes=bytes.length;
+  // The engine's hash goes into saved runs, so a run names the exact module that measured it.
+  globalThis.crypto?.subtle?.digest('SHA-256',bytes).then(h=>{engine.sha256=[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('')}).catch(()=>{});
   window.addEventListener('hashchange',route);
+  let lastStatus=HKLAccount.state.status;
+  HKLAccount.on(st=>{
+    if(st.status!=='signed-in')accountDone.clear();
+    if(st.status===lastStatus&&st.status!=='signed-out')return;
+    lastStatus=st.status;
+    sidebar(currentPage);
+    if(onAccountChange)onAccountChange();
+  });
   route();
+  if(HKLAccount.enabled)HKLAccount.check().then(st=>{
+    if(st.status==='signed-in'&&currentPage!=='account')refreshAccountProgress().then(()=>sidebar(currentPage)).catch(()=>{});
+  });
 }catch(e){
   $('main').innerHTML='<div class="sheet prose" role="alert"><h1>The lab could not start</h1><p>HK-L runs its lessons in a WebAssembly module, and this browser did not load it. Turn on JavaScript and WebAssembly, keep all files from the <code>web</code> folder together, then reload.</p><p class="note mono">'+esc(e.message)+'</p></div>';
   console.error(e);

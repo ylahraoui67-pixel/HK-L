@@ -113,6 +113,7 @@ details.darija-more .darija{margin-top:8px}
 summary{cursor:pointer;color:var(--c0);font-weight:550;width:max-content;max-width:100%}
 .code,.editor{margin-top:20px;padding:16px 18px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--c0);border-radius:4px;font-size:.9rem;line-height:1.7;overflow:auto;text-align:left}
 pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.code{white-space:pre;overflow-wrap:normal}
 .editor label{display:flex;align-items:center;gap:10px;margin:8px 0 8px 2ch;font-family:var(--mono)}
 .editor input{flex:1;height:40px;padding:0 10px;border:1.5px solid var(--ink);border-radius:4px;background:var(--sheet);font-family:var(--mono)}
 .editor input[aria-invalid=true]{border-color:var(--bad)}
@@ -238,6 +239,37 @@ table.votes{background:var(--sheet);max-width:360px;margin:0 auto}
 #report table{margin-top:10px}
 #report .note{margin-top:12px}
 
+
+/* Precision experiment */
+.worked{margin-top:14px;padding:10px 14px;border-left:4px solid var(--c0);background:#fff}
+fieldset.predict,fieldset.quiz{margin:14px 0 0;padding:12px 16px;border:1px solid var(--line);border-radius:4px;background:#fff;min-width:0}
+fieldset legend{font-weight:650;padding:0 4px;max-width:72ch}
+fieldset label{display:flex;gap:10px;align-items:flex-start;padding:6px 0;cursor:pointer}
+fieldset input{margin-top:5px;accent-color:var(--ink);flex:none}
+.note.good{color:var(--good)}
+.note.bad,p.bad{color:var(--bad)}
+.dotplot svg{display:block;width:100%;height:auto;max-width:760px}
+.dotplot text{font:11px var(--mono);fill:var(--ink2)}
+.dotplot text.group{font:600 12px var(--sans);fill:var(--ink)}
+.dotplot text.v{fill:var(--ink)}
+table.timings,table.acc{margin-top:14px;min-width:620px}
+table.acc tr.ref td{color:var(--ink2)}
+table.acc tbody th{vertical-align:top;color:var(--ink);font-size:.86rem;border-right:1px solid var(--faint)}
+.undef{font-family:var(--sans);font-size:.8rem;color:var(--ink2);white-space:normal}
+#interpret p{margin-top:10px}
+/* Inside the network */
+.insidebody{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px 28px;padding:14px 18px 18px}
+.inside h3{font-size:.98rem;margin:0 0 8px}
+.work{font:.84rem/1.6 var(--mono);overflow-wrap:anywhere;margin:10px 0 4px;max-width:none}
+table.layer{max-width:360px;margin-bottom:6px;font-size:.84rem}
+table.layer caption{font-weight:600;font-size:.84rem;padding-bottom:2px}
+table.grad{margin:10px 0;font-size:.86rem}
+table.grad th{white-space:normal;font-size:.84rem}
+table.grad tr.pass td{color:var(--good);font-weight:600}
+table.grad tr.fail td{color:var(--bad);font-weight:600}
+.legend .dash::before{background:repeating-linear-gradient(90deg,var(--c0) 0 6px,transparent 6px 9px)}
+.curvenote{padding:0 18px 14px}
+
 /* Dialog */
 dialog{border:1px solid var(--ink);border-radius:6px;background:var(--sheet);color:var(--ink);width:min(520px,92vw);padding:22px}
 dialog::backdrop{background:#17232b80}
@@ -252,6 +284,7 @@ dialog p{margin-top:12px}
   .learning{grid-template-columns:1fr}
   .outline{position:static;max-height:none}
   .plots{grid-template-columns:1fr}
+  .insidebody{grid-template-columns:1fr}
   .netpanel #network{min-height:260px}
 }
 @media(max-width:640px){
@@ -261,7 +294,7 @@ dialog p{margin-top:12px}
   .steps small{font-size:.76rem}
   .bench{padding:8px 10px;gap:8px 14px}
   .bench .actions{flex:1 1 100%}
-  .readings{flex:1 1 100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 10px;border-top:1px solid var(--faint);padding-top:6px}
+  .readings{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:2px 10px;border-top:1px solid var(--faint);padding-top:6px}
   .readings dd{font-size:1.02rem}
   .readings div{min-width:0}
   .readings dt{font-size:.72rem}
@@ -282,6 +315,41 @@ dialog p{margin-top:12px}
   .editor{padding:12px}
   .editor label{margin-left:0}
   #how{padding:0 4px}
+}
+/* Account: the same sheets, panels and tables as the labs. One accent: the self-reported tag. */
+.danger{border-color:var(--bad);color:var(--bad)}
+.danger:hover:not(:disabled){background:#fbeeed;box-shadow:inset 0 -3px 0 var(--bad)}
+.acct{display:grid;gap:16px}
+.acct-state{max-width:720px}
+.acct-state.warn{box-shadow:inset 4px 0 0 var(--bad)}
+.notice{padding:10px 14px;border:1px solid var(--line);border-left:4px solid var(--c1);background:#fff;border-radius:4px}
+.acct-here p{margin-top:6px}
+.acct-who h2{margin:0}
+.acct-who .note{margin-top:4px}
+.importbox{display:grid;gap:10px;justify-items:start;padding-bottom:14px;margin-bottom:12px;border-bottom:1px solid var(--faint)}
+.importbox p{margin:0}
+.importbox .note:empty{display:none}
+.idcode{font-size:.78rem;color:var(--ink2);margin-left:6px}
+table.acctprog td svg,table.acctprog td{white-space:nowrap}
+table.acctprog td:nth-child(2){white-space:normal}
+.selfrep{display:inline-block;padding:1px 7px;border:1px dashed var(--ink2);border-radius:3px;font-size:.8rem;color:var(--ink2);white-space:nowrap}
+.runactions{white-space:nowrap;text-align:right}
+.runactions .quiet{height:32px}
+tr.rundetail>td{background:var(--paper);padding:14px}
+.runmeta{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 18px;margin:0 0 14px}
+.runmeta dt{font-size:.78rem;color:var(--ink2)}
+.runmeta dd{margin:0;font-size:.9rem;overflow-wrap:anywhere}
+.saverun:not(:empty){margin-top:16px;padding-top:14px;border-top:1px solid var(--faint)}
+.saverun p{margin:0 0 8px}
+.saverun .row p{margin:0}
+.confirm{margin-top:18px}
+@media(max-width:640px){
+  table.runs thead{display:none}
+  table.runs tr:not(.rundetail){display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--faint)}
+  table.runs td{border:0;padding:2px 0}
+  table.runs td:first-child{grid-column:1/-1;font-weight:600}
+  .runactions{grid-column:1/-1;text-align:left}
+  .idcode{display:block;margin:2px 0 0}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 @media(forced-colors:active){.steps .now a,.readings .key dd{outline:2px solid CanvasText}}

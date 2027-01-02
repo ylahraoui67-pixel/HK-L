@@ -72,6 +72,21 @@ int main() {
         dot::fill(dot::Positive, x.data(), y.data(), 4);
         std::printf("first positive inputs: %.9g %.9g %.9g %.9g\n", x[0], y[0], x[1], y[1]);
     }
+    // Golden values shared with tests/web.cjs: the Wasm module must reproduce them bit for bit.
+    {
+        std::vector<float> x(16384), y(16384);
+        std::vector<double> dx, dy;
+        dot::fill(dot::Positive, x.data(), y.data(), 16384);
+        dx.assign(x.begin(), x.end()); dy.assign(y.begin(), y.end());
+        CHECK(double(dot::dot_f32(x.data(), y.data(), 16384)) == 143.64945983886719);
+        CHECK(dot::dot_f64(dx.data(), dy.data(), 16384) == 143.64972773197005);
+        CHECK(dot::reference(x.data(), y.data(), 16384) == 143.6497277319703);
+        dot::fill(dot::Cancelling, x.data(), y.data(), 16384);
+        dx.assign(x.begin(), x.end()); dy.assign(y.begin(), y.end());
+        CHECK(double(dot::dot_f32(x.data(), y.data(), 16384)) == -0.043424241244792938);
+        CHECK(dot::dot_f64(dx.data(), dy.data(), 16384) == -4.0673552577058514e-05);
+        CHECK(dot::reference(x.data(), y.data(), 16384) == -4.067346774781766e-05);
+    }
     // SIMD tails and unaligned starts with integers: every partial sum is exact in both formats,
     // so any order must give the exact answer.
     {
