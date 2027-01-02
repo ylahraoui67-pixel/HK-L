@@ -1,38 +1,23 @@
-# Roadmap
+# HK-L roadmap
 
-## v0.1 — Foundation
+## Foundation
 
-- [x] CMake project, sorting implementation, first lesson/challenge and local C++17 test run
-- [x] GitHub Actions workflow configured
-- [x] Confirm passing hosted CI for the SHA-format checkout fix (PR #6)
-- [ ] Code review and merge of foundation PR
+PR #6 introduced the native C++17 Bubble Sort exercise and a GitHub Actions checkout that verifies the event revision. The example reports four swaps.
 
-## v0.2 — Algorithms
+## Interactive MVP
 
-- [ ] Linear search and binary search
-- [ ] Sorting step events for visualization
-- [ ] Complexity explanations and tests
+- [x] Three sorting and two search traces with playback controls
+- [x] Fourteen lessons with explanations in English and Darija, practice expressions and local progress
+- [x] C++17 compiled to WebAssembly and tested in both native and browser-module builds
+- [x] Matrix by vector example, linear regression, logistic regression and k-nearest neighbors
+- [x] Dense networks, full-batch backpropagation, numerical gradient checks and held-out evaluation
+- [x] FP32 and FP64 dot products with warm-up, alternating order and median timing
 
-## v0.3 — Learning interface
+## Next experiments
 
-- [ ] Web lesson reader and visualization controls
-- [ ] Compile C++ algorithms for the browser with WebAssembly
-- [ ] Progress tracking (local first)
+- [ ] Broaden the exercises with multi-function C and C++ assignments and local test harnesses.
+- [ ] Add browser regression tests for keyboard navigation, mobile layout and progress restoration.
+- [ ] Compare a portable scalar baseline with an optional native SIMD implementation. Publish the data size, compiler flags, target hardware, accuracy, and run-to-run variation.
+- [ ] Explore optional accounts and private progress sync while retaining guest access. Design and test isolation before accepting executable submissions.
 
-## v0.4 — Machine learning
-
-- [ ] Matrix and vector core in C++
-- [ ] Linear regression (training, prediction, tests)
-- [ ] Loss curves and basic benchmark methodology
-
-## v0.5 — Neural networks
-
-- [ ] Dense layer, activations, backpropagation
-- [ ] Small classification dataset and training visualization
-- [ ] Gradient verification tests
-
-## Beyond
-
-- [ ] Real benchmarking with reproducible CPU results
-- [ ] Optional CUDA backend and precision comparisons
-- [ ] Secure exercise grading and accounts only after threat modeling
+See [the README](../README.md) for the current build and measurement procedure.
