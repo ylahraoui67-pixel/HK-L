@@ -3,6 +3,10 @@
 #include "../core/lab.cpp"
 
 #define CHECK(condition) do { if (!(condition)) { std::cerr << "Failed: " #condition "\n"; return 1; } } while(false)
+// Recover the numerical derivative from the expected updated weight.
+double old_minus(int l, int j, int i, double rate, const double (&numeric)[MaxLayers][MaxWidth][MaxWidth+1]) {
+    return (weights[l][j][i] - numeric[l][j][i]) / rate;
+}
 // Check the actual full-batch update against a numerical derivative of the loss.
 bool gradient_check(int second_width, int act) {
     reset(0, 3, second_width, act, 3, 42);
@@ -26,6 +30,12 @@ bool gradient_check(int second_width, int act) {
             }
         }
     }
+    // The exported gradient must match the same central difference.
+    for (int l = 1; l < layers; ++l)
+        for (int j = 0; j < widths[l]; ++j)
+            for (int i = 0; i <= widths[l-1]; ++i)
+                if (!(std::abs(old_minus(l, j, i, rate, numeric) - gradient(l, j, i)) < 1e-8))
+                    return false;
     train(rate);
     for (int l = 1; l < layers; ++l)
         for (int j = 0; j < widths[l]; ++j)
@@ -41,6 +51,8 @@ int main() {
         CHECK(gradient_check(2, act));
     }
     CHECK(!reset(0,11,4,0,3,42));
+    reset(0,3,0,0,3,42); add(.2,.7,1);
+    CHECK(set_weight(1,0,2,.5) && weight(1,0,2)==.5 && !set_weight(1,0,3,1) && !set_weight(3,0,0,1));
     for (int algorithm=0;algorithm<3;++algorithm) {
         for(int i=0;i<20;++i) item(i,19-i);
         int last=trace(algorithm,20,0)-1;
@@ -55,7 +67,10 @@ int main() {
     CHECK(transform(1,2,3,4,2,3,1)==18);
     prepare();
     CHECK(std::abs(benchmark(32,5)-benchmark(64,5))<1.e-6);
-    CHECK(benchmark(64,65537)==0);
+    CHECK(benchmark(64,(1<<20)+1)==0);
+    CHECK(prepare(2,1001)==1001 && reference(1001)==0 && kernel(1,1001)!=0);
+    CHECK(reference(1001)==hkl::dot::reference(f1,f2,1001));
+    CHECK(kernel(0,1002)!=kernel(0,1002));   // beyond the prepared length: NaN
     reset(3,4,3,0,3,42);
     for(int x=-1;x<=1;x++) add(x,0,2*x+1);
     for(int i=0;i<100;i++) train(.1);

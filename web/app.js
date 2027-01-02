@@ -12,95 +12,156 @@ const paths = {
   check:'M4 12l5 5L20 6', menu:'M3 6h18M3 12h18M3 18h18', close:'M5 5l14 14M5 19 19 5',
   help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 1 1 5 2q-2 1-2 3m0 3h.01',
   chevron:'m6 9 6 6 6-6', shuffle:'M3 6h3c5 0 6 12 12 12h3m-3-3 3 3-3 3M3 18h2q3 0 5-4m4-5q2-3 4-3h3l-3-3m3 3-3 3',
-  layers:'m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
-  chart:'M2 12h5l3-8 4 16 3-8h5', data:'M7 6h.1M5 10h.1M10 8h.1M16 15h.1M19 18h.1M14 19h.1',
-  github:'M9 22v-4q-5 1-6-2m6 2q0-2 1-2C1 15 2 7 5 6Q4 4 5 2l4 2q3-1 6 0l4-2q1 2 0 4c3 1 4 9-5 10q1 1 1 3v3',
-  save:'M5 5v15h14V5M8 10l4 4 4-4m-4 4V2', target:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 12h.01'
+  github:'M9 22v-4q-5 1-6-2m6 2q0-2 1-2C1 15 2 7 5 6Q4 4 5 2l4 2q3-1 6 0l4-2q1 2 0 4c3 1 4 9-5 10q1 1 1 3v3'
 };
-function icon(name,size=19) {
+function icon(name,size=18) {
   const solid=['play','pause'].includes(name);
-  return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="'+(solid?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(name==='data'?3.8:1.8)+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>';
+  return '<svg aria-hidden="true" focusable="false" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="'+(solid?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>';
 }
-function button(id,label,symbol='',cls='') {
-  return '<button type="button" id="'+id+'" class="'+cls+'">'+(symbol?icon(symbol,17):'')+label+'</button>';
+function button(id,label,symbol='',cls='',attrs='') {
+  return '<button type="button" id="'+id+'" class="'+cls+'" '+attrs+'>'+(symbol?icon(symbol,16):'')+label+'</button>';
 }
 function select(id,label,ops,val=0) {
   return '<label class="field">'+label+'<span class="select"><select id="'+id+'">'+ops.map((o,i)=>'<option value="'+i+'" '+(i===val?'selected':'')+'>'+o+'</option>').join('')+'</select>'+icon('chevron',15)+'</span></label>';
 }
+// Darija text stays right-to-left; English terms and numbers inside it stay left-to-right.
+const darija = text => esc(text).replace(/[A-Za-z0-9][A-Za-z0-9+\-.]*(?: [A-Za-z0-9][A-Za-z0-9+\-.]*)*/g, m=>'<bdi dir="ltr" lang="en">'+m+'</bdi>');
+const num = (v,d) => Number(v).toFixed(d).replace('-','−');
+const C0='#1d5fad', C1='#b35900';
+
 function showHelp(title,content){
-  $('guide').innerHTML='<div class="row spread"><h2>'+title+'</h2>'+button('closeGuide',icon('close'))+'</div>'+content;
-  $('closeGuide').ariaLabel='Close';
+  $('guide').innerHTML='<div class="row spread"><h2 id="guideTitle">'+title+'</h2>'+button('closeGuide',icon('close'),'','square','aria-label="Close"')+'</div>'+content;
   $('closeGuide').onclick=()=>$('guide').close();
   $('guide').querySelectorAll('a').forEach(link=>link.onclick=()=>$('guide').close());
   $('guide').showModal();
 }
 function read(key,fallback){try{return JSON.parse(localStorage.getItem('hkl.'+key))??fallback}catch{return fallback}}
 function save(key,val){try{localStorage.setItem('hkl.'+key,JSON.stringify(val))}catch{}}
+const validIndex = i => Number.isInteger(i) && i>=0 && i<course.length;
 const saved=read('solved',[]);
-const done=new Set(Array.isArray(saved) ? saved.filter(i=>Number.isInteger(i) && i>=0 && i<course.length) : []);
+const done=new Set(Array.isArray(saved) ? saved.filter(validIndex) : []);
+let lastLesson=validIndex(read('lesson',0)) ? read('lesson',0) : 0;
+function visitLesson(i){lastLesson=i;save('lesson',i)}
+// Resume at the last lesson opened, or at the next unsolved one after it.
+function resumeIndex(){
+  for(let k=0;k<course.length;k++){const i=(lastLesson+k)%course.length;if(!done.has(i))return i}
+  return lastLesson;
+}
+
 const nav={academy:'Academy',challenges:'Challenges',visualizer:'Visualizer',playground:'AI Playground',benchmarks:'Benchmarks'};
-let stop=()=>{},lab;
+const models=['Neural network','Logistic regression','K-nearest neighbors','Linear regression'];
+const algorithms=['Bubble sort','Selection sort','Insertion sort','Linear search','Binary search'];
+const defaultLesson={playground:m=>[12,8,9,7][m],visualizer:m=>m>=3?3:2,benchmarks:()=>13};
+function labTarget(i){const [page,mode]=course[i].lab.split('/');return {page,mode:+(mode||0)}}
+function labHref(i){const t=labTarget(i);return '#'+t.page+'/'+t.mode+'/lesson-'+i}
+function labName(i){
+  const {page,mode}=labTarget(i);
+  return page==='playground'?models[mode]:page==='visualizer'?algorithms[mode]:'FP32 vs FP64';
+}
+
+// The three stations of one lesson: read it, solve its challenge, run its experiment.
+function steps(i,current){
+  const solved=done.has(i);
+  const items=[
+    ['lesson','#academy/'+i,'Read','Lesson '+(i+1)],
+    ['challenge','#challenges/'+i,'Solve',solved?'Challenge solved':'Challenge '+(i+1)],
+    ['lab',labHref(i),'Experiment',labName(i)]
+  ];
+  return '<nav class="steps" id="steps" aria-label="Lesson '+(i+1)+': '+esc(course[i].name)+'"><ol>'+items.map(([k,href,verb,detail],j)=>
+    '<li class="'+(k===current?'now':'')+(k==='challenge'&&solved?' solved':'')+'"><a href="'+href+'"'+(k===current?' aria-current="step"':'')+'>'+
+    '<span class="dot" aria-hidden="true">'+(k==='challenge'&&solved?icon('check',13):j+1)+'</span><span><b>'+verb+'</b><small>'+detail+'</small></span></a></li>').join('')+'</ol></nav>';
+}
+function labHead(name,sub,lesson,actions=''){
+  return '<div class="head"><div class="headtext"><h1>'+name+'</h1><p>'+sub+'</p></div></div>'+
+    '<div class="context"><p>Part of lesson '+(lesson+1)+', <a href="#academy/'+lesson+'">'+esc(course[lesson].name)+'</a></p>'+steps(lesson,'lab')+'</div>'+actions;
+}
+const reading=(label,id,cls='')=>'<div class="'+cls+'"><dt>'+label+'</dt><dd id="'+id+'">—</dd></div>';
+
+let stop=()=>{},lab,currentPage='';
 function sidebar(current) {
   const link=k=>'<a href="#'+k+'" '+(current===k?'aria-current="page"':'')+'>'+icon(k)+nav[k]+'</a>';
-  $('side').innerHTML='<a id="brand" href="#playground" aria-label="HK-L home"><span class="brandmark"><i></i><i></i><i></i></span>HK-L</a>'+
-    '<nav><small>Learn</small>'+link('academy')+link('challenges')+'<small>Experiment</small>'+link('visualizer')+link('playground')+link('benchmarks')+'</nav>'+
-    '<div id="foot"><a id="progress" href="#academy"><div class="row spread"><b>My progress</b><span>'+Math.round(100*done.size/course.length)+'%</span></div><progress max="'+course.length+'" value="'+done.size+'"></progress>'+done.size+' of '+course.length+' challenges solved</a><a class="github" href="https://github.com/ylahraoui67-pixel/HK-L" target="_blank" rel="noopener">'+icon('github')+'View on GitHub</a></div>';
-  $('side').onclick=()=>document.body.classList.remove('open');
+  const r=resumeIndex(),all=done.size===course.length;
+  $('side').innerHTML='<a id="brand" href="#academy"><svg class="mark" aria-hidden="true" viewBox="0 0 32 32" width="32" height="32"><rect x="1" y="1" width="30" height="30" rx="4" fill="#fbfcfa" stroke="#17232b" stroke-width="2"/><path d="M6 24H26M8 8V26" stroke="#17232b" stroke-width="1.6"/><path d="M9 23C15 23 14 10 25 9" fill="none" stroke="#b35900" stroke-width="2.4" stroke-linecap="round"/><circle cx="17" cy="16" r="2.6" fill="#f6d84c" stroke="#17232b" stroke-width="1.2"/></svg><span>HK-L<small>Academy</small></span></a>'+
+    '<a id="resume" href="#academy/'+r+'"><span class="k">'+(all?'All challenges solved':'Continue with')+'</span><b>'+(r+1)+'. '+esc(course[r].name)+'</b>'+
+    '<progress max="'+course.length+'" value="'+done.size+'" aria-label="Challenges solved"></progress><span class="k">'+done.size+' of '+course.length+' challenges solved</span></a>'+
+    '<nav aria-label="Sections"><p class="group">Learn</p>'+link('academy')+link('challenges')+'<p class="group">Experiment</p>'+link('visualizer')+link('playground')+link('benchmarks')+'</nav>'+
+    '<a class="github" href="https://github.com/ylahraoui67-pixel/HK-L" target="_blank" rel="noopener">'+icon('github')+'Source on GitHub</a>';
+  $('side').querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>closeMenu(false)));
 }
-const title=(name,sub,actions='')=>'<div class="title spread"><div><h1>'+name+'</h1><p>'+sub+'</p></div><div class="row actions">'+actions+'</div></div>';
-const panel=(name,symbol,right,body,cls='')=>'<section class="panel '+cls+'"><div class="spread panelhead"><h2>'+icon(symbol)+name+'</h2>'+right+'</div>'+body+'</section>';
-function route(){
-  stop(); stop=()=>{};
-  const [name,number]=location.hash.slice(1).split('/');
-  const page=Object.hasOwn(nav,name)?name:'playground';
-  const n=Number.isInteger(+number) && +number>=0 && +number<course.length ? +number : 0;
+function closeMenu(refocus){
+  if(!document.body.classList.contains('open'))return;
   document.body.classList.remove('open');
-  document.title=nav[page]+' · HK-L';
+  $('menu')?.setAttribute('aria-expanded','false');
+  if(refocus)$('menu')?.focus();
+}
+function route(){
+  const previous=currentPage,focusedId=document.activeElement?.id;
+  stop(); stop=()=>{};
+  const [name,number,ctx]=location.hash.slice(1).split('/');
+  const page=Object.hasOwn(nav,name)?name:'academy';
+  const given=number!==undefined && number!=='' && validIndex(+number);
+  let n=given?+number:0;
+  if((page==='academy'||page==='challenges')&&!given)n=resumeIndex();
+  const from=/^lesson-(\d+)$/.exec(ctx||'');
+  if(from&&validIndex(+from[1]))visitLesson(+from[1]);
+  if(page==='academy'||page==='challenges')visitLesson(n);
+  currentPage=page;
+  document.body.classList.remove('open');
   sidebar(page);
-  $('top').innerHTML='<div class="row">'+button('menu',icon('menu'))+'<span class="crumb">Workspace</span><span class="slash">/</span><b>'+nav[page]+'</b></div><div class="row">'+button('how','How it works','help','quiet')+'</div>';
-  $('menu').ariaLabel='Toggle navigation';
-  $('menu').onclick=()=>document.body.classList.toggle('open');
-  $('how').onclick=()=>showHelp('Using HK-L','<p>Start with <a href="#academy">Academy</a> for lessons in English and Moroccan Darija. Solve each short challenge to record progress in this browser.</p><p>Run an algorithm in Visualizer or fit a model in AI Playground. Inspect individual steps, then compare floating-point timings in Benchmarks.</p><p>All calculations run on this device. Clearing site data removes saved progress.</p>');
+  $('top').innerHTML='<div class="row">'+button('menu',icon('menu'),'','square','aria-label="Open navigation" aria-controls="side" aria-expanded="false"')+'<span class="crumb">'+nav[page]+'</span></div>'+button('how','How HK-L works','help','quiet');
+  $('menu').onclick=()=>{
+    const open=document.body.classList.toggle('open');
+    $('menu').setAttribute('aria-expanded',open);
+    if(open)$('resume').focus();
+  };
+  $('how').onclick=()=>showHelp('How HK-L works','<p>Each lesson has three steps. Read the explanation in English and Darija, solve a one-line C challenge, then run the matching experiment. The step bar at the top of every page takes you between them.</p><p>All calculations run on this device in a C++ module compiled to WebAssembly. Progress is saved in this browser only. Clearing site data removes it.</p><p><a href="#academy/0">Start from lesson 1</a></p>');
   $('guide').close();
-  if(page==='playground') playground(n<=3?n:0);
-  if(page==='visualizer') visualizer(n<=4?n:0);
-  if(page==='benchmarks') benchmarks();
+  const lesson=page in defaultLesson ? (from&&validIndex(+from[1]) ? +from[1] : labTarget(lastLesson).page===page ? lastLesson : defaultLesson[page](n)) : n;
+  if(page==='playground') playground(n<=3?n:0,lesson);
+  if(page==='visualizer') visualizer(n<=4?n:0,lesson);
+  if(page==='benchmarks') benchmarks(lesson);
   if(page==='academy'||page==='challenges') learn(page,n);
+  const heading=document.querySelector('h1');
+  document.title=(page==='academy'||page==='challenges'?course[n].name+' · ':'')+nav[page]+' · HK-L';
+  if(previous===page && focusedId && $(focusedId)) $(focusedId).focus();
+  else if(previous) {heading.tabIndex=-1;heading.focus({preventScroll:true})}
   window.scrollTo(0,0);
 }
-window.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('open')});
-$('shell').addEventListener('pointerdown',e=>{if(!e.target.closest('#menu'))document.body.classList.remove('open')});
-const models=['Neural network','Logistic regression','K-nearest neighbors','Linear regression'];
+window.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu(true)});
+$('shell').addEventListener('pointerdown',e=>{if(!e.target.closest('#menu'))closeMenu(false)});
+$('skip').onclick=()=>{const h=document.querySelector('main h1');if(h){h.tabIndex=-1;h.focus()}else $('main').focus()};
+
 const datasets=['XOR','Circles','Linear split','Spirals'];
 const rates=[.01,.03,.1,.2,.3,.5];
-const colors=['#aa90ff','#51e3c3'];
-const legend=(a,b)=>'<div class="legend"><span>'+a+'</span><span>'+b+'</span></div>';
-function playground(mode) {
-  let deep=mode===0,knn=mode===2,line=mode===3;
-  let h1=6,h2=4,epoch=0,history=[],points,holdout,active=false,raf=0,x=.62,y=.45;
-  const controls=button('reset',icon('reset',18),'','square')+(knn?'':button('step','Step','step')+button('train','Train','play','primary'));
+function playground(mode,lesson) {
+  const deep=mode===0,knn=mode===2,line=mode===3;
+  let h1=6,h2=4,epoch=0,history=[],points,holdout,active=false,raf=0,x=.62,y=.45,score=0;
+  const controls=button('reset',icon('reset',17),'','square','aria-label="Reset model" title="Reset model"')+(knn?'':button('step','Step','step')+button('train','Train','play','primary'));
   const inputControls=select('model','Model',models,mode)+select('ds','Dataset',line?['Noisy line']:datasets,mode===1?2:0)+
     (deep?select('act','Activation',['Tanh','ReLU','Sigmoid']):'')+
     (knn?select('k','Neighbors (k)',[1,3,5,7,9,11,13,15],1):select('lr','Learning rate',rates.map(r=>r.toFixed(2)),3));
-  const left=panel(deep?'Network architecture':knn?'Neighbor votes':line?'Fitted line':'Logistic model',deep?'layers':'chart',
-    deep?legend('Positive','Negative'):'',
-    '<div class="netbody"><div id="network"></div><div class="readout" id="readout"></div></div>','netpanel');
-  const right=panel(line?'Residuals':'Decision boundary','target',line?'':legend('Class 0','Class 1'),
-    '<div class="plotwrap"><canvas id="decision" width="580" height="580" aria-label="Model predictions and sample points"></canvas></div><div id="probe"></div>','decisionpanel');
-  const metrics='<div class="metrics"><div><span>'+(knn?'Training samples':'Epoch')+'</span><strong id="epoch"></strong></div><div><span>'+(line?'Mean squared error':'Training loss')+'</span><strong id="loss"></strong></div><div><span>'+(line?'Test MAE':'Test accuracy')+'</span><strong id="acc"></strong></div><div id="curve"></div></div>';
-  $('main').innerHTML=title('AI Playground',knn?'Classify a point by voting among its closest neighbors.':line?'Train a straight line to predict a continuous value.':'Train a classifier and watch its decision boundary change.',controls)+
+  const metric=line?'Test MAE':'Test accuracy';
+  const bar='<div class="bench" role="group" aria-label="Training controls and results"><div class="row actions">'+controls+'</div><dl class="readings">'+
+    reading(knn?'Training samples':'Epoch','epoch')+reading(line?'Training MSE (96)':'Training loss (96)','loss')+reading(line?'Held-out MSE (24)':'Held-out loss (24)','tloss')+reading(metric+' (24)','acc','key')+'</dl><span class="status" id="status" role="status"></span></div>';
+  const legendCls='<div class="legend" aria-hidden="true"><span class="c0">Class 0</span><span class="c1">Class 1</span></div>';
+  const left='<section class="panel netpanel"><div class="panelhead"><h2>'+(deep?'Network':knn?'Neighbor votes':line?'Fitted line':'Logistic model')+'</h2>'+
+    (deep?'<div class="legend" aria-hidden="true"><span class="w1">Positive weight</span><span class="w0">Negative weight</span></div>':'')+'</div><div id="network"></div><div class="readout" id="readout"></div></section>';
+  const right='<section class="panel decisionpanel"><div class="panelhead"><h2>'+(line?'Residuals':'Predictions')+'</h2>'+(line?'':legendCls)+'</div>'+
+    '<div class="plotwrap"><canvas id="decision" width="580" height="580" role="img" tabindex="'+(line?-1:0)+'" aria-describedby="probe"></canvas></div><p id="probe"></p>'+
+    '<details id="alt"><summary>Show this chart as text</summary><div id="chartText"></div></details></section>';
+  $('main').innerHTML=labHead('AI Playground',knn?'Classify a point by a vote among its closest training points.':line?'Fit a straight line to a continuous target.':'Train a classifier and watch its decision boundary change.',lesson,bar)+
     '<div class="fields">'+inputControls+'</div><div class="plots">'+left+right+'</div>'+
-    panel(knn?'Model evaluation':'Training metrics','chart','<span class="status" id="status"></span>',metrics,'stats')+
-    '<div class="below"><a href="#academy/'+[12,8,9,7][mode]+'">'+icon('academy',17)+'Read the lesson</a>'+button('guideLab','About this experiment','help','quiet')+'</div>';
-  $('reset').ariaLabel='Reset model'; $('reset').title='Reset model';
-  $('model').onchange=()=>{location.hash='playground/'+$('model').value};
+    (deep?'<section class="panel inside"><div class="panelhead"><h2>Inside the network</h2><span class="note">Worked forward pass at the probe, and one gradient checked numerically</span></div><div class="insidebody"><div id="forward"></div><div id="gradcheck"></div></div></section>':'')+
+    '<section class="panel"><div class="panelhead"><h2>Loss history</h2><div class="legend" aria-hidden="true"><span class="w1">Training, used for updates</span><span class="w0 dash">Held-out, never trained on</span></div></div><div id="curve"></div><p class="note curvenote" id="curveNote"></p></section>'+
+    '<p class="below">'+button('guideLab','About this experiment','help','quiet')+'</p>';
+  $('model').onchange=()=>{location.hash='playground/'+$('model').value+'/lesson-'+lesson};
   $('guideLab').onclick=()=>showHelp(models[mode],
-    '<p>'+course[[12,8,9,7][mode]].intro+'</p><p dir="rtl" lang="ar">'+course[[12,8,9,7][mode]].ar+'</p><p>The chart shows 96 training examples. A separate set of 24 examples from the same generator measures test performance. '+(knn?'Votes use squared Euclidean distance. No weight updates are needed.':line?'Residual = prediction minus target. MAE is mean absolute error.':'The background shows the probability of class 1. Each point shows its true class. Loss is mean binary cross-entropy with a probability floor of 10⁻¹².')+'</p><p>Changing the dataset or architecture resets the model. '+(knn?'':'Step runs one full batch. Train runs up to 2,000 epochs. The learning rate can change during training.')+'</p>');
-  function number(id){return +$(id).value}
+    '<p>The chart shows 96 training examples. A separate set of 24 examples from the same generator measures test performance. '+(knn?'Votes use squared Euclidean distance. No weight updates are needed.':line?'Residual = prediction minus target. MAE is mean absolute error.':'The background shows the probability of class 1. Circles are class 0 and squares are class 1. Loss is mean binary cross-entropy with a probability floor of 10⁻¹².')+'</p><p>Training loss is measured on the 96 points that gradient descent uses. Held-out loss and the test metric use the other 24 points, which never change a weight. A falling training loss with a rising held-out loss is a sign of overfitting.</p><p>Changing the dataset or architecture resets the model. '+(knn?'':'Step runs one full batch. Train runs up to 2,000 epochs. The learning rate can change during training.')+'</p><p><a href="#academy/'+lesson+'">Back to lesson '+(lesson+1)+'</a></p>');
+  const number=id=>+$(id).value;
   function toggle(run){
     active=run;cancelAnimationFrame(raf);
-    if(!knn) $('train').innerHTML=icon(run?'pause':'play',17)+(run?'Pause':epoch>=2000?'Restart':'Train');
-    $('status').textContent=knn?'Ready':run?'Training':epoch>=2000?'Complete':epoch?'Paused':'Ready';
+    if(!knn){$('train').innerHTML=icon(run?'pause':'play',16)+(run?'Pause':epoch>=2000?'Restart':'Train');$('train').setAttribute('aria-pressed',run)}
+    $('status').textContent=knn?'Ready':run?'Training':epoch>=2000?'Complete after 2,000 epochs':epoch?'Paused':'Ready';
     $('status').classList.toggle('active',run);
     if(run) raf=requestAnimationFrame(tick);
   }
@@ -130,63 +191,72 @@ function playground(mode) {
     $('train').onclick=()=>{if(epoch>=2000)reset();toggle(!active)};
   }
   const canvas=$('decision'),ctx=canvas.getContext('2d');
-  if(line) canvas.style.cursor='default';
   const grid=document.createElement('canvas');grid.width=grid.height=64;
   const gridctx=grid.getContext('2d');
+  const paper=[250,251,248],tint=[[29,95,173],[179,89,0]];
   function field(){
     const im=gridctx.createImageData(64,64);
     for(let j=0;j<64;j++)for(let i=0;i<64;i++){
       const p=lab.predict((i+.5)/32-1,1-(j+.5)/32), offset=(j*64+i)*4;
-      const q=Math.min(1,Math.abs(2*p-1)*1.9);
-      const rgb=p>.5?[29,107,100]:[86,60,149];
-      for(let c=0;c<3;c++)im.data[offset+c]=[22,23,36][c]+(rgb[c]-[22,23,36][c])*(.27+.61*q);
+      const q=Math.min(1,Math.abs(2*p-1)*1.6),rgb=tint[+(p>.5)];
+      for(let c=0;c<3;c++)im.data[offset+c]=paper[c]+(rgb[c]-paper[c])*(.06+.26*q);
       im.data[offset+3]=255;
     }
     gridctx.putImageData(im,0,0);
+    ctx.imageSmoothingEnabled=true;
     ctx.drawImage(grid,0,0,580,580);
   }
+  const coord=v=>290+290*v;
+  function mark(c,px,py,cls){
+    c.fillStyle=cls?C1:C0;c.strokeStyle='#fbfcfa';c.lineWidth=2;c.beginPath();
+    if(cls)c.rect(px-7,py-7,14,14);else c.arc(px,py,7.5,0,Math.PI*2);
+    c.fill();c.stroke();
+  }
   function plot(c,residual=false) {
-    c.fillStyle='#11121d';c.fillRect(0,0,580,580);
-    if(!line)field();
+    c.fillStyle='#fbfcfa';c.fillRect(0,0,580,580);
+    if(!line&&c===ctx)field();
     for(let i=0;i<=10;i++) {
-      c.strokeStyle=i===5?'#ffffff42':'#ffffff12';c.lineWidth=1.5;
+      c.strokeStyle=i===5?'#17232b66':'#17232b1a';c.lineWidth=i===5?1.5:1;
       c.beginPath();c.moveTo(i*58,0);c.lineTo(i*58,580);c.moveTo(0,i*58);c.lineTo(580,i*58);c.stroke();
     }
-    const coord=v=>290+290*v;
     if(line){
-      c.strokeStyle=colors[1];c.lineWidth=4;c.beginPath();
+      c.strokeStyle=C1;c.lineWidth=3;c.beginPath();
       c.moveTo(0,residual?290:coord(-lab.predict(-1,0)));c.lineTo(580,residual?290:coord(-lab.predict(1,0)));c.stroke();
     }
     for(const [a,b,l] of points){
-      let yy=line?(residual?(lab.predict(a,0)-l)/2:l):b;
-      c.fillStyle=colors[line?0:l];c.strokeStyle='#101322';c.lineWidth=2.2;
-      c.beginPath();c.arc(coord(a),coord(-yy),8,0,Math.PI*2);c.fill();c.stroke();
+      const yy=line?(residual?(lab.predict(a,0)-l)/2:l):b;
+      mark(c,coord(a),coord(-yy),line?0:l);
     }
     if(!line){
-      c.strokeStyle='white';c.lineWidth=3;c.beginPath();c.arc(coord(x),coord(-y),13,0,2*Math.PI);c.stroke();
+      c.strokeStyle='#17232b';c.lineWidth=2.5;c.beginPath();c.arc(coord(x),coord(-y),13,0,2*Math.PI);
+      c.moveTo(coord(x)-19,coord(-y));c.lineTo(coord(x)-8,coord(-y));c.moveTo(coord(x)+8,coord(-y));c.lineTo(coord(x)+19,coord(-y));c.stroke();
     }
   }
-  if(!line) canvas.onclick=e=>{
-    const rect=canvas.getBoundingClientRect();
-    x=(e.clientX-rect.left)/rect.width*2-1;y=1-(e.clientY-rect.top)/rect.height*2;
-    plot(ctx,true);inspect();
-  };
+  function probeAt(nx,ny){x=Math.max(-.98,Math.min(.98,nx));y=Math.max(-.98,Math.min(.98,ny));plot(ctx,true);inspect();describe()}
+  if(!line){
+    canvas.onclick=e=>{const r=canvas.getBoundingClientRect();probeAt((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2)};
+    canvas.onkeydown=e=>{
+      const d={ArrowLeft:[-.1,0],ArrowRight:[.1,0],ArrowUp:[0,.1],ArrowDown:[0,-.1]}[e.key];
+      if(d){e.preventDefault();probeAt(x+d[0],y+d[1])}
+    };
+  }
   function inspect(){
     const prob=lab.predict(x,y);
-    $('probe').textContent=line?'Residuals on a −2 to 2 scale':'Click to probe · P(class 1) '+(prob*100).toFixed(1)+'%';
+    $('probe').textContent=line?'Residuals are drawn on a −2 to 2 scale around the zero line.':'Probe at ('+num(x,2)+', '+num(y,2)+'): P(class 1) = '+(prob*100).toFixed(1)+'%. Click the chart or focus it and use the arrow keys to move the probe.';
     if(deep)architecture();
     else if(line){
-      if(!$('fit'))$('network').innerHTML='<canvas id="fit" width="580" height="580"></canvas>';
+      if(!$('fit'))$('network').innerHTML='<div class="plotwrap"><canvas id="fit" width="580" height="580" role="img" aria-label="Training points and the fitted line"></canvas></div>';
       plot($('fit').getContext('2d'));
-      $('readout').textContent='ŷ = '+lab.weight(1,0,0).toFixed(3)+'x + ('+lab.weight(1,0,1).toFixed(3)+')';
+      $('readout').innerHTML='<code dir="ltr">ŷ = '+num(lab.weight(1,0,0),3)+'x + ('+num(lab.weight(1,0,1),3)+')</code>';
     } else if(knn) {
       const k=2*number('k')+1;
-      let neighbors=points.map(([a,b,l])=>[Math.hypot(a-x,b-y),l]).sort((a,b)=>a[0]-b[0]).slice(0,k);
-      $('network').innerHTML='<div class="vote">'+neighbors.map(([d,l])=>'<div style="color:'+colors[l]+'"><b>Class '+l+'</b><small>Distance '+d.toFixed(2)+'</small></div>').join('')+'</div>';
+      const neighbors=points.map(([a,b,l])=>[Math.hypot(a-x,b-y),l]).sort((a,b)=>a[0]-b[0]).slice(0,k);
+      $('network').innerHTML='<table class="votes"><caption>The '+k+' training points closest to the probe</caption><thead><tr><th scope="col">Rank</th><th scope="col">Class</th><th scope="col" class="n">Distance</th></tr></thead><tbody>'+
+        neighbors.map(([d,l],i)=>'<tr><td class="n">'+(i+1)+'</td><td><span class="chip c'+l+'">Class '+l+'</span></td><td class="n">'+d.toFixed(3)+'</td></tr>').join('')+'</tbody></table>';
       $('readout').textContent=Math.round(prob*k)+' of '+k+' votes for class 1';
     } else {
-      $('network').innerHTML='<div class="equation">P(class 1) = sigmoid(z)<code>z = '+lab.weight(1,0,0).toFixed(2)+'x₁ + ('+lab.weight(1,0,1).toFixed(2)+')x₂ + ('+lab.weight(1,0,2).toFixed(2)+')</code><strong>'+(prob*100).toFixed(1)+'%</strong></div>';
-      $('readout').textContent='Select a position in the plot to test a prediction.';
+      $('network').innerHTML='<div class="equation"><p>P(class 1) = sigmoid(z)</p><code dir="ltr">z = '+num(lab.weight(1,0,0),2)+'·x₁ + ('+num(lab.weight(1,0,1),2)+')·x₂ + ('+num(lab.weight(1,0,2),2)+')</code><strong>'+(prob*100).toFixed(1)+'%</strong><p class="note">at the probe ('+num(x,2)+', '+num(y,2)+')</p></div>';
+      $('readout').textContent='Move the probe on the predictions chart to test another point.';
     }
   }
   function architecture(){
@@ -198,112 +268,248 @@ function playground(mode) {
         const [a,b]=pos(l,j),v=lab.value(l,j);
         if(l>0)for(let i=0;i<widths[l-1];i++) {
           const [px,py]=pos(l-1,i),mid=(px+a)/2,wt=lab.weight(l,j,i);
-          links+='<path d="M'+px+' '+py+' C'+mid+' '+py+' '+mid+' '+b+' '+a+' '+b+'" stroke="'+colors[wt>=0?0:1]+'" stroke-width="'+(1.1+Math.min(2.5,Math.abs(wt)*1.4))+'" opacity="'+(.22+Math.min(.56,Math.abs(wt)*.5))+'"><title>Weight '+wt.toFixed(3)+'</title></path>';
+          links+='<path d="M'+px+' '+py+' C'+mid+' '+py+' '+mid+' '+b+' '+a+' '+b+'" stroke="'+(wt>=0?C1:C0)+'" stroke-width="'+(.8+Math.min(3,Math.abs(wt)*1.6)).toFixed(2)+'" opacity="'+(.25+Math.min(.6,Math.abs(wt)*.5)).toFixed(2)+'"><title>Weight '+wt.toFixed(3)+'</title></path>';
         }
-        const r=l===columns-1?26:l===0?22:Math.min(19,110/w),col=l===0?'#a999ff':l===columns-1?'#66ebca':v>=0?'#b39aff':'#65d9c6';
-        nodes+='<g transform="translate('+a+' '+b+')"><title>Activation '+v.toFixed(3)+'</title><circle r="'+(r+5)+'" fill="'+col+'" opacity=".07"/><circle r="'+r+'" fill="#191a2b" stroke="'+col+'" stroke-width="1.8"/><circle r="'+(r-3)+'" fill="'+col+'" opacity="'+(.08+Math.min(.5,Math.abs(v)*.42))+'"/>';
-        if(l===0||l===columns-1)nodes+='<text y="5" font-size="15" font-weight="600" fill="white" text-anchor="middle">'+(l===0?['x₁','x₂'][j]:Math.round(v*100)+'%')+'</text>';
-        else nodes+='<circle fill="'+col+'" r="'+(3.3+Math.min(4,Math.abs(v)*4))+'"/>';
+        const r=l===columns-1?25:l===0?21:Math.min(17,100/w),col=v>=0?C1:C0;
+        nodes+='<g transform="translate('+a+' '+b+')"><title>'+(l===0?'Input':'Activation')+' '+v.toFixed(3)+'</title><circle r="'+r+'" fill="#fbfcfa" stroke="#17232b" stroke-width="1.6"/>';
+        if(l===0||l===columns-1)nodes+='<text y="5" font-size="14" font-weight="600" fill="#17232b" text-anchor="middle">'+(l===0?['x₁','x₂'][j]:Math.round(v*100)+'%')+'</text>';
+        else nodes+='<circle fill="'+col+'" r="'+(2+Math.min(r-4,Math.abs(v)*(r-4))).toFixed(1)+'"/>';
         nodes+='</g>';
       }
     });
     const labels=widths.map((w,i)=>'<div style="left:'+pos(i,0)[0]/5.72+'%">'+(i===0?'Input':i===columns-1?'Output':'Hidden '+i)+'</div>').join('');
-    const adjust=(i,n)=>'<div class="adjust" style="left:'+pos(i,0)[0]/5.72+'%"><button aria-label="Remove neuron from hidden layer '+i+'" data-unit="'+i+'" data-sign="-1" '+(n<=1?'disabled':'')+'>'+icon('minus',13)+'</button>'+n+'<button aria-label="Add neuron to hidden layer '+i+'" data-unit="'+i+'" data-sign="1" '+(n>=8?'disabled':'')+'>'+icon('plus',13)+'</button></div>';
-    const graph='<svg viewBox="0 0 572 298" aria-label="Connections and activations" role="img"><g fill="none">'+links+'</g>'+nodes+'</svg>';
+    const adjust=(i,n)=>'<div class="adjust" style="left:'+pos(i,0)[0]/5.72+'%"><button type="button" aria-label="Remove a neuron from hidden layer '+i+'" data-unit="'+i+'" data-sign="-1" '+(n<=1?'disabled':'')+'>'+icon('minus',13)+'</button><span aria-label="'+n+' neurons in hidden layer '+i+'">'+n+'</span><button type="button" aria-label="Add a neuron to hidden layer '+i+'" data-unit="'+i+'" data-sign="1" '+(n>=8?'disabled':'')+'>'+icon('plus',13)+'</button></div>';
+    const graph='<svg viewBox="0 0 572 298" role="img" aria-label="Network with layer widths '+widths.join(', ')+'. Line thickness shows weight size; color shows its sign."><g fill="none">'+links+'</g>'+nodes+'</svg>';
     if(!$('diagram')||$('diagram').dataset.shape!==widths.join()){
-      $('network').innerHTML='<div class="node-labels">'+labels+'</div><div id="diagram" data-shape="'+widths.join()+'"></div><div class="node-labels sizes">'+adjust(1,h1)+(h2?adjust(2,h2):'')+'</div>';
+      $('network').innerHTML='<div class="node-labels" aria-hidden="true">'+labels+'</div><div id="diagram" data-shape="'+widths.join()+'"></div><div class="node-labels sizes">'+adjust(1,h1)+(h2?adjust(2,h2):'')+'</div>';
       $('network').querySelectorAll('[data-unit]').forEach(el=>el.onclick=()=>{
         if(el.dataset.unit==='1')h1+=+el.dataset.sign;else h2+=+el.dataset.sign;
-        reset()
+        reset();
+        $('network').querySelector('[data-unit="'+el.dataset.unit+'"][data-sign="'+el.dataset.sign+'"]:not(:disabled)')?.focus();
       });
-      $('readout').innerHTML='<span id="params"></span>'+button('layer',h2?'Remove layer':'Add layer',h2?'minus':'plus','quiet');
-      $('layer').onclick=()=>{h2=h2?0:4;reset()};
+      $('readout').innerHTML='<span id="params"></span>'+button('layer',h2?'Remove hidden layer 2':'Add a second hidden layer',h2?'minus':'plus','quiet');
+      $('layer').onclick=()=>{h2=h2?0:4;reset();$('layer').focus()};
     }
     $('diagram').innerHTML=graph;
-    $('params').textContent=widths.reduce((s,w,i)=>s+(i?(widths[i-1]+1)*w:0),0)+' parameters';
+    $('params').textContent=widths.reduce((s,w,i)=>s+(i?(widths[i-1]+1)*w:0),0)+' trainable parameters';
   }
+  // Text alternative for the predictions chart.
+  function describe(){
+    const metricText=line?'Test MAE '+score.toFixed(3):'Test accuracy '+(100*score).toFixed(1)+'%';
+    canvas.setAttribute('aria-label',(line?'Residuals of 96 training points. ':'Predicted class across the plane with 96 training points. ')+metricText+'.');
+    if(!$('alt').open)return;
+    const cols=[-.8,-.4,0,.4,.8];
+    if(line){
+      const res=points.map(([a,,l])=>lab.predict(a,0)-l),mean=res.reduce((s,v)=>s+Math.abs(v),0)/res.length;
+      $('chartText').innerHTML='<p>'+metricText+'. Mean absolute training residual '+mean.toFixed(3)+'. Largest training residual '+num(Math.max(...res.map(Math.abs)),3)+'.</p><table><caption>Predicted value of the fitted line</caption><thead><tr><th scope="col">x</th>'+cols.map(c=>'<th scope="col" class="n">'+num(c,1)+'</th>').join('')+'</tr></thead><tbody><tr><th scope="row">ŷ</th>'+cols.map(c=>'<td class="n">'+num(lab.predict(c,0),3)+'</td>').join('')+'</tr></tbody></table>';
+      return;
+    }
+    const correct=Math.round(score*holdout.length),ones=points.filter(p=>p[2]===1).length;
+    $('chartText').innerHTML='<p>'+correct+' of '+holdout.length+' test points are classified correctly. Training set: '+(points.length-ones)+' points of class 0 and '+ones+' of class 1.</p><table><caption>Predicted probability of class 1 (%)</caption><thead><tr><th scope="col">y \\ x</th>'+cols.map(c=>'<th scope="col" class="n">'+num(c,1)+'</th>').join('')+'</tr></thead><tbody>'+
+      cols.slice().reverse().map(r=>'<tr><th scope="row" class="n">'+num(r,1)+'</th>'+cols.map(c=>{const p=lab.predict(c,r);return '<td class="n p'+(+(p>=.5))+'">'+(100*p).toFixed(0)+'</td>'}).join('')+'</tr>').join('')+'</tbody></table>';
+  }
+  $('alt').ontoggle=describe;
   function render(){
     const loss=lab.loss();
-    history.push([epoch,loss]);
-    const score=holdout.reduce((s,[a,b,c])=>{
+    // Held-out loss uses the training loss formula on the 24 points that never update a weight.
+    let tl=0;score=0;
+    for(const [a,b,c] of holdout){
       const p=lab.predict(a,b);
-      return s+(line?Math.abs(p-c):+(+(p>=.5)===c));
-    },0)/holdout.length;
-    $('epoch').textContent=knn?points.length:epoch;
+      if(line){tl+=(p-c)**2;score+=Math.abs(p-c)}
+      else {tl-=Math.log(Math.max(1e-12,c>.5?p:1-p));score+=+(+(p>=.5)===c)}
+    }
+    tl/=holdout.length;score/=holdout.length;
+    history.push([epoch,loss,tl]);
+    $('tloss').textContent=tl.toFixed(4);
+    $('epoch').textContent=knn?points.length:epoch.toLocaleString('en');
     $('loss').textContent=loss.toFixed(4);
     $('acc').textContent=line?score.toFixed(3):(100*score).toFixed(1)+'%';
-    if(knn) $('curve').textContent='24 held-out samples';
+    if(knn){$('curve').innerHTML='<p class="empty-state">Nearest neighbors stores the training points and does not train, so there is no loss history.</p>';$('curveNote').textContent=''}
     else {
-      const high=Math.max(.01,...history.map(p=>p[1]))*1.1;
-      const d=history.map(([e,v],i)=>(i?'L':'M')+(e*300/Math.max(1,epoch))+' '+(52-50*v/high)).join(' ');
-      $('curve').innerHTML='<span>Loss history</span><svg viewBox="0 0 300 56" preserveAspectRatio="none"><path d="M0 52H300M0 27H300M0 2H300" stroke="#333442"/><path d="'+d+'" fill="none" stroke="#a98cff" stroke-width="2.4"/><circle cx="'+(epoch?298:3)+'" cy="'+(52-50*loss/high)+'" r="3" fill="#b999ff"/></svg>';
+      const high=Math.max(.01,...history.map(p=>Math.max(p[1],p[2])))*1.1,span=Math.max(1,epoch);
+      const W=Math.round(Math.min(900,Math.max(300,$('curve').clientWidth-36))),R=W-10;
+      const series=k=>history.map((h,i)=>(i?'L':'M')+(40+h[0]*(R-40)/span).toFixed(1)+' '+(8+110*(1-Math.min(h[k],high)/high)).toFixed(1)).join(' ');
+      const d=series(1);
+      $('curve').innerHTML='<svg viewBox="0 0 '+W+' 140" role="img" aria-label="Training loss from '+history[0][1].toFixed(3)+' to '+loss.toFixed(3)+', held-out loss from '+history[0][2].toFixed(3)+' to '+tl.toFixed(3)+', over '+epoch+' epochs">'+
+        '<path d="'+series(2)+'" fill="none" stroke="'+C0+'" stroke-width="2" stroke-dasharray="6 4"/>'+
+        '<path d="M40 8V118H'+R+'" fill="none" stroke="#17232b" stroke-width="1"/><path d="M40 63H'+R+'" stroke="#17232b22" stroke-dasharray="3 4"/>'+
+        '<text x="34" y="14" text-anchor="end">'+high.toFixed(2)+'</text><text x="34" y="122" text-anchor="end">0</text><text x="40" y="136">0</text><text x="'+R+'" y="136" text-anchor="end">'+epoch+' epochs</text>'+
+        '<path d="'+d+'" fill="none" stroke="'+C1+'" stroke-width="2"/><circle cx="'+(epoch?R:40)+'" cy="'+(8+110*(1-loss/high)).toFixed(1)+'" r="3.5" fill="'+C1+'"/></svg>';
+      $('curveNote').textContent=epoch?'Training loss '+history[0][1].toFixed(3)+' → '+loss.toFixed(3)+'. Held-out loss '+history[0][2].toFixed(3)+' → '+tl.toFixed(3)+'.':'Press Step or Train to start.';
     }
-    plot(ctx,true);inspect();
+    plot(ctx,true);inspect();describe();
+    if(deep)inside();
+  }
+  // Worked forward pass at the probe, then backpropagation compared with a central difference.
+  const actName=()=>['tanh','ReLU','sigmoid'][number('act')];
+  const actFn=z=>[Math.tanh,v=>v>0?v:0,v=>1/(1+Math.exp(-v))][number('act')](z);
+  const sigmoid=z=>1/(1+Math.exp(-z));
+  let checked=null;
+  function inside(){
+    lab.predict(x,y);
+    const widths=[2,h1,...(h2?[h2]:[]),1],last=widths.length-1;
+    const name=(l,j)=>l===0?['x₁','x₂'][j]:l===last?'output':(l===1?'h':'g')+(j+1);
+    let html='<h3>Forward pass at ('+num(x,2)+', '+num(y,2)+')</h3>';
+    for(let l=1;l<=last;l++){
+      const rows=[];
+      for(let j=0;j<widths[l];j++){
+        let z=lab.weight(l,j,widths[l-1]);
+        for(let i=0;i<widths[l-1];i++)z+=lab.weight(l,j,i)*lab.value(l-1,i);
+        const a=l===last?sigmoid(z):actFn(z);
+        rows.push([j,z,a,lab.value(l,j)]);
+      }
+      const [,z0,a0]=rows[0],terms=[];
+      for(let i=0;i<widths[l-1];i++)terms.push('('+num(lab.weight(l,0,i),2)+')('+num(lab.value(l-1,i),2)+')');
+      html+='<p class="work" dir="ltr"><b>'+name(l,0)+'</b> = '+(l===last?'sigmoid':actName())+'('+terms.join(' + ')+' + ('+num(lab.weight(l,0,widths[l-1]),2)+')) = '+(l===last?'sigmoid':actName())+'('+num(z0,3)+') = '+num(a0,3)+'</p>';
+      if(widths[l]>1)html+='<table class="layer"><caption>'+(l===last?'Output':'Hidden layer '+l)+': every unit</caption><thead><tr><th scope="col">Unit</th><th scope="col" class="n">z</th><th scope="col" class="n">activation</th></tr></thead><tbody>'+
+        rows.map(([j,z,a])=>'<tr><td>'+name(l,j)+'</td><td class="n">'+num(z,3)+'</td><td class="n">'+num(a,3)+'</td></tr>').join('')+'</tbody></table>';
+      if(Math.max(...rows.map(r=>Math.abs(r[2]-r[3])))>1e-9)html+='<p class="note bad">This hand calculation disagrees with the engine.</p>';
+    }
+    html+='<p class="note">P(class 1) = '+(100*lab.value(last,0)).toFixed(1)+'%. The engine’s value matches this calculation.</p>';
+    $('forward').innerHTML=html;
+    // Weight choices that exist in the current architecture.
+    const choices=[[last,0,0,'Output ← '+name(last-1,0)],[last,0,widths[last-1],'Output bias'],[1,0,0,name(1,0)+' ← x₁'],[1,0,2,name(1,0)+' bias']];
+    if(h2)choices.splice(2,0,[2,0,0,name(2,0)+' ← '+name(1,0)]);
+    if(!checked||!choices.some(c=>c[0]===checked[0]&&c[1]===checked[1]&&c[2]===checked[2]))checked=choices[0];
+    const [l,j,i]=checked,w=lab.weight(l,j,i),eps=1e-5;
+    lab.set_weight(l,j,i,w+eps);const plus=lab.loss();
+    lab.set_weight(l,j,i,w-eps);const minus=lab.loss();
+    lab.set_weight(l,j,i,w);
+    const numeric=(plus-minus)/(2*eps),analytic=lab.gradient(l,j,i),diff=Math.abs(numeric-analytic);
+    const rel=diff/Math.max(Math.abs(numeric),Math.abs(analytic),1e-12);
+    const focused=document.activeElement&&document.activeElement.id==='gradWeight';
+    $('gradcheck').innerHTML='<h3>Check one gradient</h3><label class="field">Weight<span class="select"><select id="gradWeight">'+choices.map((c,k)=>'<option value="'+k+'"'+(c===checked?' selected':'')+'>'+c[3]+'</option>').join('')+'</select>'+icon('chevron',15)+'</span></label>'+
+      '<table class="grad"><caption>Derivative of the training loss (96 points) at epoch '+epoch+'</caption><tbody>'+
+      '<tr><th scope="row">Weight w</th><td class="n">'+num(w,6)+'</td></tr>'+
+      '<tr><th scope="row">L(w + ε), ε = 10⁻⁵</th><td class="n">'+plus.toFixed(9)+'</td></tr>'+
+      '<tr><th scope="row">L(w − ε)</th><td class="n">'+minus.toFixed(9)+'</td></tr>'+
+      '<tr><th scope="row">Numerical (L(w+ε) − L(w−ε)) / 2ε</th><td class="n">'+num(numeric,7)+'</td></tr>'+
+      '<tr><th scope="row">Backpropagation</th><td class="n">'+num(analytic,7)+'</td></tr>'+
+      '<tr class="'+(rel<1e-5?'pass':'fail')+'"><th scope="row">Relative difference</th><td class="n">'+rel.toExponential(1)+'</td></tr></tbody></table>'+
+      '<p class="note">A central difference has an error near ε², so agreement to about 10⁻⁶ or better means backpropagation is right. The held-out points play no part in this gradient.</p>';
+    $('gradWeight').onchange=()=>{checked=choices[+$('gradWeight').value];inside();$('gradWeight').focus()};
+    if(focused)$('gradWeight').focus();
   }
   stop=()=>cancelAnimationFrame(raf);
   reset();
 }
+
 function learn(page,index){
   const exercise=page==='challenges',c=course[index],isInt=index<4;
-  const menu=course.map((l,i)=>(!i||l.group!==course[i-1].group?'<small>'+l.group+'</small>':'')+
-    '<a href="#'+page+'/'+i+'" '+(i===index?'class="selected"':'')+'>'+(done.has(i)?icon('check',16):'<span class="empty"></span>')+l.name+'</a>').join('');
+  const menu='<h2 class="menuhead">Lessons</h2><ol>'+course.map((l,i)=>(!i||l.group!==course[i-1].group?'<li class="group" aria-hidden="true">'+l.group+'</li>':'')+
+    '<li><a href="#'+page+'/'+i+'" '+(i===index?'aria-current="page"':'')+'><span class="n">'+(i+1)+'</span>'+esc(l.name)+(done.has(i)?'<span class="solved">'+icon('check',14)+'<span class="sr">, solved</span></span>':'')+'</a></li>').join('')+'</ol>';
+  const meta='<p class="meta">'+c.group+', '+(exercise?'challenge':'lesson')+' '+(index+1)+' of '+course.length+'</p>';
+  const next=index===course.length-1?'<a href="#benchmarks/0/lesson-'+index+'">Open Benchmarks</a>':'<a href="#'+page+'/'+(index+1)+'">Next '+(exercise?'challenge':'lesson')+': '+esc(course[index+1].name)+'</a>';
+  const prev=index?'<a href="#'+page+'/'+(index-1)+'">Previous '+(exercise?'challenge':'lesson')+'</a>':'<span></span>';
+  const signature=(isInt?'int':'double')+' '+c.fn+'('+c.args.split(',').map(a=>(isInt?'int ':'double ')+a).join(', ')+') {';
   const content=exercise?
-    '<p>'+c.task+'</p><form id="exercise"><div class="editor"><pre>'+ (isInt?'int':'double')+' '+c.fn+'('+c.args.split(',').map(a=>(isInt?'int ':'double ')+a).join(', ')+') {</pre><label>return <input aria-label="Missing expression" id="answer" autocomplete="off" spellcheck="false" required maxlength="180" placeholder="Your expression"> ;</label><pre>}</pre></div><p class="note">C / C++ expression practice · '+(isInt?'Integer':'Decimal')+' arithmetic. Use + − * /, parentheses, comparisons or ?: only. No full programs.</p><div class="row"><button class="primary">'+icon('play',16)+'Run tests</button>'+button('hint','Hint','help')+'</div><p id="hinttext" hidden>'+c.hint+'</p></form><div id="results" aria-live="polite"></div>':
-    '<p>'+c.intro+'</p><p dir="rtl" lang="ar">'+c.ar+'</p><pre class="code">'+esc(c.example)+'</pre>'+
-    (index===5?'<h3>Transform a vector</h3><div class="matrix">'+[1,2,3,4,2,3].map((v,i)=>'<label>'+['a','b','c','d','x','y'][i]+'<input aria-label="Matrix or vector parameter '+i+'" type="number" step="any" value="'+v+'"></label>').join('')+'</div><p id="matrixResult"></p>':'')+
-    '<h3>Try it yourself</h3><p>'+c.task+'</p><div class="row wrap"><a class="button primary" href="#challenges/'+index+'">Solve challenge</a><a class="button" href="#'+c.lab+'">Open '+nav[c.lab.split('/')[0]]+'</a></div>';
-  $('main').innerHTML=title(exercise?'Challenges':'Academy',exercise?'Complete each function and test it against the examples.':'From your first C function to a multilayer network.')+
-    '<div class="learning"><section class="panel outline">'+menu+'</section><article class="panel"><div class="spread"><small>'+c.group+'</small><span class="note">'+(index+1)+' / '+course.length+'</span></div><h2>'+c.name+'</h2>'+content+'<div class="spread bottom">'+(exercise?'<a href="#academy/'+index+'">Read lesson</a>':index?'<a href="#academy/'+(index-1)+'">Previous lesson</a>':'<span></span>')+'<a href="#'+(index===course.length-1?'benchmarks':page+'/'+(index+1))+'">'+(index===course.length-1?'Open benchmarks':exercise?'Next challenge':'Next lesson')+'</a></div></article></div>';
+    '<p class="lead">'+c.task+'</p><details class="darija-more"><summary>الشرح بالدارجة</summary><p dir="rtl" lang="ar" class="darija">'+darija(c.ar)+'</p></details>'+
+    '<form id="exercise" novalidate><div class="editor" dir="ltr"><pre>'+esc(signature)+'</pre><label><span>return</span><input aria-label="Missing expression after return" aria-describedby="rules feedback" id="answer" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="180" placeholder="expression"><span>;</span></label><pre>}</pre></div>'+
+    '<p class="note" id="rules">'+(isInt?'Integer':'Decimal')+' arithmetic. Use the parameters, numbers, + − * /, parentheses, comparisons and ?: only.</p>'+
+    '<div class="row"><button class="primary" type="submit">'+icon('play',15)+'Run tests</button>'+button('hint','Show hint','help','','aria-expanded="false" aria-controls="hinttext"')+'</div><p id="hinttext" class="hint" hidden>'+c.hint+'</p></form>'+
+    '<div id="feedback" role="status"></div><div id="results"></div>':
+    '<p class="lead">'+c.intro+'</p><div class="darija" dir="rtl" lang="ar"><p class="tag">بالدارجة</p><p>'+darija(c.ar)+'</p></div><pre class="code" dir="ltr">'+esc(c.example)+'</pre>'+
+    (index===5?'<h2>Transform a vector</h2><div class="matrix">'+[1,2,3,4,2,3].map((v,i)=>'<label>'+['a','b','c','d','x','y'][i]+'<input aria-label="'+['Matrix row 1 column 1','Matrix row 1 column 2','Matrix row 2 column 1','Matrix row 2 column 2','Vector entry x','Vector entry y'][i]+'" type="number" step="any" value="'+v+'"></label>').join('')+'</div><p id="matrixResult" class="mono" role="status"></p>':'')+
+    '<div class="yourturn"><h2>Your turn</h2><p>'+c.task+'</p><div class="row wrap"><a class="button primary" href="#challenges/'+index+'">'+(done.has(index)?'Review the challenge':'Solve the challenge')+'</a><a class="button" href="'+labHref(index)+'">Experiment: '+labName(index)+'</a></div></div>';
+  $('main').innerHTML='<div class="head"><div class="headtext">'+meta+'<h1>'+esc(c.name)+'</h1></div></div>'+steps(index,exercise?'challenge':'lesson')+
+    '<div class="learning"><article class="sheet">'+content+'<div class="spread bottom">'+(exercise?'<a href="#academy/'+index+'">Back to lesson '+(index+1)+'</a>':prev)+next+'</div></article><nav class="outline" aria-label="All '+(exercise?'challenges':'lessons')+'">'+menu+'</nav></div>';
   if($('matrixResult')){
     const inputs=[...document.querySelectorAll('.matrix input')];
     const calc=()=>{
       const v=inputs.map(i=>i.valueAsNumber);
-      $('matrixResult').textContent=v.every(Number.isFinite)?'['+v[0]+', '+v[1]+'; '+v[2]+', '+v[3]+'] × ['+v[4]+', '+v[5]+'] = ['+[0,1].map(i=>lab.transform(...v,i)).join(', ')+']':'Fill in all six values.';
+      $('matrixResult').textContent=v.every(Number.isFinite)?'['+v[0]+', '+v[1]+'; '+v[2]+', '+v[3]+'] × ['+v[4]+', '+v[5]+'] = ['+[0,1].map(i=>lab.transform(...v,i)).join(', ')+']':'Fill in all six values to see the product.';
     };
     inputs.forEach(i=>i.oninput=calc);calc();
   }
   if(!exercise)return;
   const args=c.args.split(',');
   function run(source){
-    let passed=0;
-    let rows=c.tests.map(t=>{
-      let actual='—',ok=false;
+    let passed=0,problem='';
+    const rows=c.tests.map(t=>{
+      let actual='—',state='';
       if(source!==null){
-        actual=evaluate(source,Object.fromEntries(args.map((a,i)=>[a,t[i]])),isInt);
-        ok=Math.abs(actual-t.at(-1))<1e-7;
-        actual=Number(actual.toPrecision(8)); if(ok)passed++;
+        try{
+          const v=evaluate(source,Object.fromEntries(args.map((a,i)=>[a,t[i]])),isInt);
+          const ok=Math.abs(v-t.at(-1))<1e-7;
+          actual=String(Number(v.toPrecision(8)));state=ok?'pass':'fail';if(ok)passed++;
+        }catch(err){problem=problem||err.message;actual='error';state='fail'}
       }
-      return '<tr><td>'+t.slice(0,-1).join(', ')+'</td><td>'+t.at(-1)+'</td><td class="'+(source===null?'':ok?'good':'bad')+'">'+actual+(source===null?'':ok?' ✓':' ✕')+'</td></tr>';
+      return '<tr class="'+state+'"><td>'+args.map((a,i)=>a+' = '+t[i]).join(', ')+'</td><td class="n">'+t.at(-1)+'</td><td class="n">'+actual+'</td><td>'+(state==='pass'?icon('check',14)+'Pass':state==='fail'?icon('close',14)+'Fail':'Not run')+'</td></tr>';
     }).join('');
-    const success=passed===c.tests.length;
-    if(success){done.add(index);save('solved',[...done]);sidebar(page);document.querySelector('.selected').innerHTML=icon('check',16)+c.name}
-    $('results').innerHTML='<h3>'+(source===null?'Test cases':passed+' / '+c.tests.length+' tests passed')+'</h3><table><thead><tr><th>Inputs</th><th>Expected</th><th>Actual</th></tr></thead><tbody>'+rows+'</tbody></table>'+(source!==null&&!success?'<details><summary>Show one solution</summary><code>'+esc(c.answer)+'</code></details>':'');
+    const success=source!==null&&passed===c.tests.length;
+    $('answer').setAttribute('aria-invalid',source!==null&&!success);
+    if(success&&!done.has(index)){
+      done.add(index);save('solved',[...done]);sidebar(page);
+      $('steps').outerHTML=steps(index,'challenge');
+      document.querySelector('.outline [aria-current]').insertAdjacentHTML('beforeend','<span class="solved">'+icon('check',14)+'<span class="sr">, solved</span></span>');
+    }
+    const after=index<course.length-1?'<a class="button" href="#academy/'+(index+1)+'">Next lesson: '+esc(course[index+1].name)+'</a>':'';
+    $('feedback').className=source===null?'':success?'ok':'no';
+    $('feedback').innerHTML=source===null?'':
+      !source.trim()?'<p>Type an expression after <code>return</code>, then run the tests.</p>':
+      success?'<p><strong>All '+c.tests.length+' tests passed. Challenge solved.</strong> See the idea at work, then move on.</p><div class="row wrap"><a class="button primary" href="'+labHref(index)+'">Experiment: '+labName(index)+'</a>'+after+'</div>':
+      problem&&!passed?'<p><strong>The expression could not run.</strong> '+esc(problem)+'</p>':
+      '<p><strong>'+passed+' of '+c.tests.length+' tests passed.</strong> Compare the failing rows with the expected values'+(problem?'. One input gave an error: '+esc(problem):'')+'. Use the hint if you are stuck.</p>';
+    $('results').innerHTML='<table><caption>'+(source===null?'Tests your expression must pass':'Test results')+'</caption><thead><tr><th scope="col">Inputs</th><th scope="col" class="n">Expected</th><th scope="col" class="n">Your result</th><th scope="col">Status</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+      (source!==null&&!success&&source.trim()?'<details><summary>Show one solution</summary><code dir="ltr">'+esc(c.answer)+'</code></details>':'');
   }
-  $('hint').onclick=()=>{$('hinttext').hidden=!$('hinttext').hidden};
-  $('exercise').onsubmit=e=>{e.preventDefault();try{run($('answer').value)}catch(err){$('results').textContent=err.message}};
+  $('hint').onclick=()=>{const h=$('hinttext').hidden=!$('hinttext').hidden;$('hint').setAttribute('aria-expanded',!h);$('hint').lastChild.textContent=h?'Show hint':'Hide hint'};
+  $('exercise').onsubmit=e=>{e.preventDefault();run($('answer').value)};
   run(null);
 }
-function visualizer(algorithm){
+
+function visualizer(algorithm,lesson){
   const search=algorithm>=3;
-  const names=['Bubble sort','Selection sort','Insertion sort','Linear search','Binary search'];
   const descriptions=['Swap adjacent values when the left one is larger.','Find the smallest remaining value and move it into position.','Insert each new value into the sorted left side.','Check each item in order until you find the target.','Check the middle of a sorted range and discard half each time.'];
-  let values=[8,3,6,12,5,9,2,7,10,4,1,11],index=0,total=0,id=0;
-  $('main').innerHTML=title('Algorithm visualizer',descriptions[algorithm],button('reset',icon('reset'),'','square')+button('step','Step','step')+button('play','Play','play','primary'))+
-    '<div class="fields">'+select('algorithm','Algorithm',names,algorithm)+select('speed','Speed',['0.5×','1×','2×','5×'],1)+
-    (search?'<label class="field">Target<input id="target" type="number" min="0" max="13" step="1" value="7"></label>':'')+button('shuffle','Shuffle','shuffle')+'</div>'+
-    panel(names[algorithm],'visualizer','<span class="note">'+['O(n²)','O(n²)','O(n²)','O(n)','O(log n)'][algorithm]+' worst case</span>','<div id="bars"></div><div class="timeline"><input id="seek" type="range" min="0" value="0" aria-label="Frame"><div class="spread"><b id="event"></b><span id="frame"></span></div></div>')+
-    '<div class="below"><a href="#academy/'+(search?3:2)+'">'+icon('academy',17)+'Read the lesson</a><span id="count"></span></div>';
-  if(algorithm===4){$('shuffle').disabled=true;$('shuffle').textContent='Sorted input'}
-  $('reset').ariaLabel='Restart animation';
-  function pause(){clearTimeout(id);id=0;$('play').innerHTML=icon('play',16)+(index===total-1?'Replay':'Play')}
+  let values=[8,3,6,12,5,9,2,7,10,4,1,11],index=0,total=0,id=0,ranges=[],target=7;
+  const bar='<div class="bench" role="group" aria-label="Playback"><div class="row actions">'+button('reset',icon('reset',17),'','square','aria-label="Restart from the first step"')+button('step','Step','step')+button('play','Play','play','primary')+'</div><dl class="readings">'+
+    reading('Step','frame')+reading('Comparisons','comparisons','key')+(search?reading('Range left','left'):reading('Swaps','swaps'))+'</dl></div>';
+  $('main').innerHTML=labHead('Algorithm visualizer',descriptions[algorithm],lesson,bar)+
+    '<div class="fields">'+select('algorithm','Algorithm',algorithms,algorithm)+select('speed','Speed',['0.5×','1×','2×','5×'],1)+
+    (search?'<label class="field">Target value<input id="target" type="number" inputmode="numeric" min="0" max="13" step="1" value="7"></label>':'')+
+    '<div class="field"><span aria-hidden="true">&nbsp;</span>'+(algorithm===4?'<p class="note sortednote">Binary search needs sorted input.</p>':button('shuffle','Shuffle values','shuffle'))+'</div></div>'+
+    '<section class="panel"><div class="panelhead"><h2>'+algorithms[algorithm]+'</h2><span class="note">'+['O(n²)','O(n²)','O(n²)','O(n)','O(log n)'][algorithm]+' comparisons in the worst case</span></div>'+
+    '<div id="bars" role="img"></div><div class="timeline"><input id="seek" type="range" min="0" value="0" aria-label="Step"><p id="event" aria-live="polite"></p></div>'+
+    '<div class="legend vlegend" aria-hidden="true"><span class="cur">Being compared</span>'+(search?'<span class="out">Ruled out</span><span class="ok">Found</span>':'<span class="ok">Sorted</span>')+'</div></section>';
+  function pause(){clearTimeout(id);id=0;$('play').innerHTML=icon('play',15)+(index===total-1?'Replay':'Play');$('play').setAttribute('aria-pressed','false')}
+  // The engine records which index was checked. Replay those checks to get the live search range.
+  function computeRanges(){
+    ranges=[];let lo=0,hi=values.length-1;
+    for(let f=0;f<total;f++){
+      ranges.push([lo,hi]);
+      if(search&&lab.frame(f,-3)===2){
+        const m=lab.frame(f,-2),v=lab.frame(f,m);
+        if(algorithm===3||v<target)lo=m+1;else if(v>target)hi=m-1;
+      }
+    }
+  }
+  function explain(act,a,b,f){
+    if(act===0)return search?'Looking for '+target+' in indices 0 to '+(values.length-1)+'.':'Start with the unsorted values. Press Step or Play.';
+    if(act===1)return 'Swap '+f(b)+' and '+f(a)+'.';
+    if(act===3)return 'Found '+target+' at index '+a+'.';
+    if(act===4)return target+' is not in the array. The search range is empty.';
+    if(act===5)return 'Sorted. Every value is in ascending order.';
+    if(!search)return 'Compare '+f(a)+' at index '+a+' with '+f(b)+' at index '+b+'.';
+    const v=f(a),[lo,hi]=ranges[index];
+    if(algorithm===3)return 'Check index '+a+': '+v+(v===target?' equals ':' is not ')+target+'.';
+    return 'Check the middle of '+lo+' to '+hi+': index '+a+' holds '+v+'. '+(v===target?'That is the target.':v<target?v+' is less than '+target+', so keep indices '+(a+1)+' to '+hi+'.':v+' is greater than '+target+', so keep indices '+lo+' to '+(a-1)+'.');
+  }
   function draw(){
-    let f=field=>lab.frame(index,field),a=f(-2),b=f(-1),act=f(-3);
-    $('bars').innerHTML=values.map((_,i)=>'<div class="'+(act===5||act===3&&a===i?'success':a===i||b===i?'current':'')+'" style="height:'+f(i)*7+'%"><b>'+f(i)+'</b><small>'+i+'</small></div>').join('');
-    $('event').textContent=['Ready', 'Swapped '+f(b)+' and '+f(a),search?'Check index '+a:'Compare '+f(a)+' and '+f(b),'Found at index '+a,'Target not found','Sorted'][act];
-    $('seek').value=index;$('frame').textContent=index+' / '+(total-1);
+    const f=field=>lab.frame(index,field),a=f(-2),b=f(-1),act=f(-3),[lo,hi]=ranges[index];
+    const finished=act===5||act===3;
+    $('bars').innerHTML='<div class="cols" style="--n:'+values.length+'">'+values.map((_,i)=>{
+      const out=search&&(i<lo||i>hi)&&act!==3, cur=a===i||b===i, ok=act===5||act===3&&a===i;
+      const tag=algorithm===4&&act===2?(i===a?'mid':i===lo?'lo':i===hi?'hi':''):'';
+      return '<div class="col'+(ok?' ok':cur&&!finished?' cur':'')+(out?' out':'')+'"><span class="track"><b>'+f(i)+'</b><i style="height:'+(f(i)*7)+'%"></i></span><small>'+i+'</small><em>'+tag+'</em></div>';
+    }).join('')+'</div>';
+    $('bars').setAttribute('aria-label','Values by index: '+values.map((_,i)=>f(i)).join(', ')+(search?'. Search range '+lo+' to '+hi+'.':''));
+    $('event').textContent=explain(act,a,b,f);
+    $('seek').value=index;$('seek').setAttribute('aria-valuetext','Step '+index+' of '+(total-1));
+    $('frame').textContent=index+' / '+(total-1);
     let comparisons=0,swaps=0;
     for(let j=0;j<=index;j++){comparisons+=+(lab.frame(j,-3)===2);swaps+=+(lab.frame(j,-3)===1)}
-    $('count').textContent=comparisons+' comparisons'+(search?'':' · '+swaps+' swaps');
+    $('comparisons').textContent=comparisons;
+    if(search)$('left').textContent=act===3?'found':Math.max(0,hi-lo+1)+' of '+values.length;else $('swaps').textContent=swaps;
     $('step').disabled=index===total-1;
     if(index===total-1)pause();
   }
@@ -311,71 +517,91 @@ function visualizer(algorithm){
     index=0;total=0;pause();
     if(algorithm===4)values.sort((a,b)=>a-b);
     values.forEach((v,i)=>lab.item(i,v));
-    total=lab.trace(algorithm,values.length,search?+$('target').value:0);
-    $('seek').max=total-1;draw();
+    total=lab.trace(algorithm,values.length,search?target:0);
+    $('seek').max=total-1;computeRanges();draw();
   }
-  $('algorithm').onchange=()=>{location.hash='visualizer/'+$('algorithm').value};
-  $('shuffle').onclick=()=>{
+  $('algorithm').onchange=()=>{location.hash='visualizer/'+$('algorithm').value+'/lesson-'+lesson};
+  if($('shuffle'))$('shuffle').onclick=()=>{
     for(let i=values.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[values[i],values[j]]=[values[j],values[i]]}
     start();
   };
-  if(search)$('target').onchange=()=>{if(!$('target').value||!$('target').checkValidity())$('target').value=7;start()};
+  if(search)$('target').onchange=()=>{
+    const t=$('target');
+    if(t.value===''||!t.checkValidity())t.value=target;
+    target=+t.value;start();
+  };
   $('seek').oninput=()=>{index=+$('seek').value;pause();draw()};
   $('reset').onclick=start;$('step').onclick=()=>{pause();index++;draw()};
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   function next(){
-    if(index<total-1)id=setTimeout(()=>{index++;draw();next()},[1000,500,250,100][+$('speed').value]);
+    if(index<total-1)id=setTimeout(()=>{index++;draw();next()},[1000,500,250,100][+$('speed').value]*(reduced?1.5:1));
   }
   $('play').onclick=()=>{
     if(id)return pause();
     if(index===total-1)start();
-    $('play').innerHTML=icon('pause',16)+'Pause';next();
+    $('play').innerHTML=icon('pause',15)+'Pause';$('play').setAttribute('aria-pressed','true');next();
   };
   stop=()=>clearTimeout(id);start();
 }
-function benchmarks(){
+
+function benchmarks(lesson){
   let cancelled=false;
   const sizes=[1024,8192,32768,65536];
-  $('main').innerHTML=title('Benchmarks','Time a dot product at two floating-point precisions.',button('run','Run benchmark','play','primary'))+
-    '<div class="fields">'+select('size','Elements per vector',sizes,2)+select('repeat','Measured batches',[5,9,15],1)+'</div>'+
-    panel('FP32 vs FP64','benchmarks','<span class="note">C++ · WebAssembly</span>',
-      '<div class="bench"><p id="message" aria-live="polite">Run the benchmark on this device to compare the median times.</p><div id="report"></div></div>')+
-    '<div class="below"><a href="#academy/13">'+icon('academy',17)+'Read the lesson</a></div>'+
-    '<article class="panel"><h2>How the test works</h2><p>Both kernels multiply matching vector entries and add the products in order. After warm-up, batches alternate which precision runs first. Each time includes the browser-to-Wasm call. Keep the tab in the foreground.</p><p>Input size counts two vectors, excluding runtime overhead. The result gap estimates disagreement with FP64, which can also round. These timings describe this browser and workload only.</p></article>';
+  const bar='<div class="bench" role="group" aria-label="Benchmark"><div class="row actions">'+button('run','Run benchmark','play','primary')+'</div><dl class="readings">'+
+    reading('FP32 median','m32')+reading('FP64 median','m64')+reading('FP64 / FP32 time','ratio','key')+'</dl></div>';
+  $('main').innerHTML=labHead('Benchmarks','Time the same dot product at two floating-point precisions on this device.',lesson,bar)+
+    '<div class="fields">'+select('size','Elements per vector',sizes.map(s=>s.toLocaleString('en')),2)+select('repeat','Measured batches',[5,9,15],1)+'</div>'+
+    '<section class="panel"><div class="panelhead"><h2>FP32 vs FP64</h2><span class="note">C++ compiled to WebAssembly</span></div>'+
+    '<div class="benchbody"><p id="message" role="status">Press Run benchmark to measure this browser. It takes a few seconds; keep the tab in front.</p><progress id="benchprog" hidden aria-label="Benchmark progress"></progress><div id="report"></div></div></section>'+
+    '<section class="sheet prose"><h2>How the test works</h2><p>Both kernels multiply matching vector entries and add the products in order. After one warm-up batch, batches alternate which precision runs first. Each time includes the browser-to-Wasm call.</p><p>Input size counts the two vectors only, not runtime overhead. The result gap estimates how far FP32 drifts from FP64, which also rounds. These timings describe this browser, device and workload only.</p></section>';
   stop=()=>{cancelled=true};
-  const clear=()=>{$('report').innerHTML='';$('message').textContent='Run again to measure this configuration.'};
+  const clear=()=>{$('report').innerHTML='';for(const k of ['m32','m64','ratio'])$(k).textContent='—';$('message').textContent='Settings changed. Run the benchmark again to measure them.'};
   $('size').onchange=$('repeat').onchange=clear;
+  const lock=on=>{$('run').disabled=$('size').disabled=$('repeat').disabled=on;$('run').setAttribute('aria-busy',on)};
   $('run').onclick=async()=>{
     const n=sizes[+$('size').value],r=[5,9,15][+$('repeat').value],loops=Math.ceil(6000000/n);
-    $('run').disabled=$('size').disabled=$('repeat').disabled=true;
-    lab.prepare();
-    const samples={32:[],64:[]},results={};
-    for(let j=0;j<=r;j++){
-      $('message').textContent=j?'Measuring batch '+j+' / '+r:'Warming up…';
-      await new Promise(resolve=>requestAnimationFrame(resolve));
-      if(cancelled)return;
-      for(const bits of (j%2?[32,64]:[64,32])){
-        let answer=0;
-        const t=performance.now();
-        for(let i=0;i<loops;i++)answer=lab.benchmark(bits,n);
-        const us=1000*(performance.now()-t)/loops;
-        if(j)samples[bits].push(us);
-        results[bits]=answer;
+    lock(true);$('report').innerHTML='';
+    const prog=$('benchprog');prog.hidden=false;prog.max=r;prog.value=0;
+    try{
+      lab.prepare();
+      const samples={32:[],64:[]},results={};
+      for(let j=0;j<=r;j++){
+        $('message').textContent=j?'Measuring batch '+j+' of '+r+'…':'Warming up…';prog.value=j;
+        await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve)));
+        if(cancelled)return;
+        for(const bits of (j%2?[32,64]:[64,32])){
+          let answer=0;
+          const t=performance.now();
+          for(let i=0;i<loops;i++)answer=lab.benchmark(bits,n);
+          const us=1000*(performance.now()-t)/loops;
+          if(j)samples[bits].push(us);
+          results[bits]=answer;
+        }
       }
+      const median=b=>samples[b].slice().sort((a,b)=>a-b)[Math.floor(r/2)];
+      const max=Math.max(median(32),median(64),.00001);
+      $('m32').textContent=median(32).toFixed(3)+' µs';$('m64').textContent=median(64).toFixed(3)+' µs';
+      $('ratio').textContent=(median(64)/Math.max(median(32),1e-9)).toFixed(2)+'×';
+      $('message').textContent='Median time per dot product of '+n.toLocaleString('en')+' elements, from '+r+' batches of '+loops.toLocaleString('en')+' calls.';
+      $('report').innerHTML='<div class="benchbars" role="img" aria-label="FP32 median '+median(32).toFixed(3)+' microseconds, FP64 median '+median(64).toFixed(3)+' microseconds">'+[32,64].map(b=>'<div class="benchmark"><b>FP'+b+'</b><span><i class="f'+b+'" style="width:'+(100*median(b)/max).toFixed(1)+'%"></i></span><code>'+median(b).toFixed(3)+' µs</code></div>').join('')+'</div>'+
+        '<table><caption>Measured on this device</caption><thead><tr><th scope="col">Format</th><th scope="col" class="n">Bytes per value</th><th scope="col" class="n">Input size</th><th scope="col" class="n">Fastest batch</th><th scope="col" class="n">Slowest batch</th><th scope="col" class="n">Result</th></tr></thead><tbody>'+
+        [32,64].map(b=>'<tr><td>FP'+b+'</td><td class="n">'+b/8+'</td><td class="n">'+(n*b/4096).toLocaleString('en')+' KiB</td><td class="n">'+Math.min(...samples[b]).toFixed(3)+' µs</td><td class="n">'+Math.max(...samples[b]).toFixed(3)+' µs</td><td class="n">'+results[b].toPrecision(10)+'</td></tr>').join('')+
+        '</tbody></table><p class="note">Absolute result gap: <span class="mono">'+Math.abs(results[32]-results[64]).toPrecision(5)+'</span></p>';
+    }catch(err){
+      console.error(err);
+      $('message').textContent='The benchmark stopped: '+err.message+'. Reload the page and run it again.';
+    }finally{
+      prog.hidden=true;if(!cancelled)lock(false);
     }
-    const median=b=>samples[b].slice().sort((a,b)=>a-b)[Math.floor(r/2)];
-    const max=Math.max(median(32),median(64),.00001);
-    $('message').textContent='Median time per dot product · '+loops+' calls per batch';
-    $('report').innerHTML=[32,64].map((b,i)=>'<div class="benchmark"><b>FP'+b+'</b><i style="width:'+100*median(b)/max+'%;background:'+colors[i]+'"></i><code>'+median(b).toFixed(3)+' µs</code></div>').join('')+
-      '<table><thead><tr><th>Format</th><th>Input size</th><th>Result</th></tr></thead><tbody>'+[32,64].map(b=>'<tr><td>FP'+b+'</td><td>'+n*b/4096+' KiB</td><td>'+results[b].toPrecision(10)+'</td></tr>').join('')+'</tbody></table><p>Absolute result gap · '+Math.abs(results[32]-results[64]).toPrecision(5)+'</p>';
-    $('run').disabled=$('size').disabled=$('repeat').disabled=false;
   };
 }
+
 try{
   const module=new WebAssembly.Module(Uint8Array.from(atob(HKL_WASM),v=>v.charCodeAt(0)));
   lab=new WebAssembly.Instance(module,{math:Math}).exports;
   window.addEventListener('hashchange',route);
   route();
 }catch(e){
-  $('main').textContent='HK-L could not start. Enable WebAssembly and reload the full web folder.';
+  $('main').innerHTML='<div class="sheet prose" role="alert"><h1>The lab could not start</h1><p>HK-L runs its lessons in a WebAssembly module, and this browser did not load it. Turn on JavaScript and WebAssembly, keep all files from the <code>web</code> folder together, then reload.</p><p class="note mono">'+esc(e.message)+'</p></div>';
   console.error(e);
 }

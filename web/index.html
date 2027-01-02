@@ -3,18 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#101015">
+<meta name="theme-color" content="#f2f4f1">
+<meta name="color-scheme" content="light">
 <title>HK-L Academy</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<aside id="side"></aside>
+<button type="button" class="skip" id="skip">Skip to content</button>
+<aside id="side" aria-label="HK-L navigation"></aside>
 <div id="shell">
 <header id="top"></header>
-<main id="main" tabindex="-1"></main>
+<main id="main" tabindex="-1"><p class="boot" role="status">Loading the C++ lab…</p></main>
 </div>
-<dialog id="guide"></dialog>
-<noscript>Enable JavaScript and WebAssembly to run these lessons.</noscript>
+<dialog id="guide" aria-labelledby="guideTitle"></dialog>
+<noscript><p class="boot">HK-L needs JavaScript and WebAssembly. Turn them on in this browser, then reload the page.</p></noscript>
 <script src="engine.js"></script>
 <script src="course.js"></script>
 <script src="exercise.js"></script>

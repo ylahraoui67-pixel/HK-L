@@ -7,6 +7,7 @@ extern "C" double log(double) __attribute__((import_module("math"),import_name("
 #include <cmath>
 #define API(name) extern "C"
 #endif
+#include "numerics/dot.hpp"
 
 namespace {
 constexpr int MaxPoints = 256, MaxWidth = 10, MaxLayers = 4;
@@ -104,9 +105,8 @@ API(loss) double loss() {
     }
     return count ? sum/count : 0;
 }
-// Full-batch gradient descent. Sigmoid + binary cross entropy gives delta = p - y.
-API(train) void train(double rate) {
-    if(kind==2 || !count || !(rate>0 && rate<=1)) return;
+// Full-batch gradient of the mean training loss. Sigmoid + binary cross entropy gives delta = p - y.
+void gradients() {
     for(int l=1;l<layers;++l)
         for(int j=0;j<widths[l];++j)
             for(int i=0;i<=widths[l-1];++i) grad[l][j][i]=0;
@@ -128,10 +128,30 @@ API(train) void train(double rate) {
             }
         }
     }
+}
+bool valid_weight(int l,int j,int i) {
+    return l>0 && l<layers && j>=0 && j<widths[l] && i>=0 && i<=widths[l-1];
+}
+API(train) void train(double rate) {
+    if(kind==2 || !count || !(rate>0 && rate<=1)) return;
+    gradients();
     for(int l=1;l<layers;++l)
         for(int j=0;j<widths[l];++j)
             for(int i=0;i<=widths[l-1];++i)
                 weights[l][j][i]-=rate*grad[l][j][i]/count;
+}
+// Backpropagation's derivative of the mean training loss with respect to one weight.
+// Index i == widths[l-1] selects the bias. The weights do not change.
+API(gradient) double gradient(int l,int j,int i) {
+    if(kind==2 || !count || !valid_weight(l,j,i)) return 0;
+    gradients();
+    return grad[l][j][i]/count;
+}
+// Set one weight, for example to nudge it by epsilon for a numerical derivative.
+API(set_weight) int set_weight(int l,int j,int i,double v) {
+    if(!valid_weight(l,j,i)) return 0;
+    weights[l][j][i]=v;
+    return 1;
 }
 
 namespace {
@@ -205,25 +225,47 @@ API(trace) int trace(int algorithm,int n,int target) {
     return steps;
 }
 
+// Dot-product precision experiment. Inputs, kernels and the exact reference come from
+// numerics/dot.hpp, the same code the native benchmark uses. Call prepare(dataset, n) once,
+// outside any timed loop, then time kernel(variant, n) with the same n.
 namespace {
-constexpr int capacity=65536;
+constexpr int capacity=1<<20;
 float f1[capacity],f2[capacity];
 double d1[capacity],d2[capacity];
-template <typename T> T dot(const T* x,const T* w,int n) {
-    T sum=0;
-    for(int i=0;i<n;++i) sum+=x[i]*w[i];
-    return sum;
+int prepared;
 }
+API(prepare) int prepare(int dataset=0,int n=0) {
+    if(n<=0 || n>capacity) n=capacity;
+    if(dataset<0 || dataset>=hkl::dot::dataset_count) dataset=0;
+    hkl::dot::fill(dataset,f1,f2,hkl::dot::index_t(n));
+    for(int i=0;i<n;++i) { d1[i]=f1[i]; d2[i]=f2[i]; }
+    prepared=n;
+    return n;
 }
-API(prepare) void prepare() {
-    for(int i=0;i<capacity;++i) {
-        f1[i]=d1[i]=(i%97+1)/97.0;
-        f2[i]=d2[i]=(i%43+1)/43.0;
-    }
+// Variants: 0 FP32, 1 FP64, 2 FP32 inputs with an FP64 sum. Each adds in index order.
+API(kernel) double kernel(int variant,int n) {
+    if(n<0 || n>prepared) return __builtin_nan("");
+    const auto m=hkl::dot::index_t(n);
+    if(variant==0) return hkl::dot::dot_f32(f1,f2,m);
+    if(variant==1) return hkl::dot::dot_f64(d1,d2,m);
+    if(variant==2) return hkl::dot::dot_mixed(f1,f2,m);
+    return __builtin_nan("");
 }
+// Kept for existing callers: bits 32 or 64.
 API(benchmark) double benchmark(int bits,int n) {
-    if(n<1 || n>capacity) return 0;
-    return bits==32 ? dot(f1,f2,n) : dot(d1,d2,n);
+    if(n<1 || n>capacity || n>prepared) return 0;
+    return kernel(bits==32 ? 0 : 1,n);
+}
+API(reference) double reference(int n) {
+    return n>=0 && n<=prepared ? hkl::dot::reference(f1,f2,hkl::dot::index_t(n)) : __builtin_nan("");
+}
+API(magnitude) double magnitude(int n) {
+    return n>=0 && n<=prepared ? hkl::dot::magnitude(f1,f2,hkl::dot::index_t(n)) : __builtin_nan("");
+}
+// Read one prepared input (vector 0 is x, 1 is y) so tests can check the data independently.
+API(input) double input(int vector,int i) {
+    if(i<0 || i>=prepared) return __builtin_nan("");
+    return vector==0 ? f1[i] : f2[i];
 }
 // Multiply a 2x2 matrix by a vector and select a row.
 API(transform) double transform(double a,double b,double c,double d,double x,double y,int row) {
