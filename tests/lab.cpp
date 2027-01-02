@@ -3,7 +3,43 @@
 #include "../core/lab.cpp"
 
 #define CHECK(condition) do { if (!(condition)) { std::cerr << "Failed: " #condition "\n"; return 1; } } while(false)
+// Check the actual full-batch update against a numerical derivative of the loss.
+bool gradient_check(int second_width, int act) {
+    reset(0, 3, second_width, act, 3, 42);
+    add(.2, .7, 1);
+    add(.4, -.8, 0);
+    add(-.7, -.3, 1);
+    constexpr double epsilon = 1e-5;
+    constexpr double rate = .1;
+    decltype(weights) numeric{};
+    for (int l = 1; l < layers; ++l) {
+        for (int j = 0; j < widths[l]; ++j) {
+            for (int i = 0; i <= widths[l-1]; ++i) {
+                double &w = weights[l][j][i];
+                const double old = w;
+                w = old + epsilon;
+                const double plus = loss();
+                w = old - epsilon;
+                const double minus = loss();
+                w = old;
+                numeric[l][j][i] = old - rate * (plus - minus) / (2 * epsilon);
+            }
+        }
+    }
+    train(rate);
+    for (int l = 1; l < layers; ++l)
+        for (int j = 0; j < widths[l]; ++j)
+            for (int i = 0; i <= widths[l-1]; ++i)
+                if (!(std::abs(weights[l][j][i] - numeric[l][j][i]) < 1e-7))
+                    return false;
+    return true;
+}
+
 int main() {
+    for (int act = 0; act < 3; ++act) {
+        CHECK(gradient_check(0, act));
+        CHECK(gradient_check(2, act));
+    }
     CHECK(!reset(0,11,4,0,3,42));
     for (int algorithm=0;algorithm<3;++algorithm) {
         for(int i=0;i<20;++i) item(i,19-i);
